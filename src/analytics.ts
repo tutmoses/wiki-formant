@@ -822,9 +822,6 @@ export interface TrackerOptions<E extends string = never> {
   events?: readonly E[];
 }
 
-/** Headers in hand, or a reader for them run inside the deferred write: Next's `headers`. */
-export type HeaderSource = HeaderReader | (() => HeaderReader | Promise<HeaderReader>);
-
 export interface Tracker<E extends string = never> {
   /**
    * Record one event, one of `TrackerOptions.events` or this module's own:
@@ -841,10 +838,11 @@ export interface Tracker<E extends string = never> {
   trackMcpCall(request: Request, body: unknown, server?: string): void;
   /**
    * A "Search Query" event, deferred, filed against the page the reader
-   * searched from. A function for `headers` is called inside the deferred
-   * write, and a failure there drops the event rather than the response.
+   * searched from. `headers` are read before the call: Next refuses
+   * `headers()` inside `after()` while a page renders, so a page passes
+   * `await headers()`, never the function.
    */
-  trackSearch(headers: HeaderSource, query: string, results: number, surface?: string): void;
+  trackSearch(headers: HeaderReader, query: string, results: number, surface?: string): void;
   /**
    * An "Agent Feedback" event, deferred: `feedbackTool`'s recorder, passed as
    * it is. The digest lists them under `agent_feedback`.
@@ -888,19 +886,12 @@ export function createTracker<const E extends string = never>({
       const { url, headers } = request;
       defer(() => trackEvent('MCP Call', url, props, headers));
     },
-    trackSearch(source, query, results, surface) {
+    trackSearch(headers, query, results, surface) {
       if (!enabled) return;
       const props = searchQueryProps({ query, results, surface });
       if (!props) return;
-      defer(async () => {
-        try {
-          const headers = typeof source === 'function' ? await source() : source;
-          const ua = (headers.get('user-agent') || 'unknown').slice(0, 80);
-          await trackEvent('Search Query', headers.get('referer') || siteUrl, { ...props, ua }, headers);
-        } catch {
-          // A context with no readable headers loses the event, never the response.
-        }
-      });
+      const ua = (headers.get('user-agent') || 'unknown').slice(0, 80);
+      defer(() => trackEvent('Search Query', headers.get('referer') || siteUrl, { ...props, ua }, headers));
     },
     trackFeedback(report, request) {
       if (!enabled) return;
