@@ -299,8 +299,12 @@ html[data-sidebar='closed'] .wiki-sidebar { width: 0; }
 @media (max-width: 1023px) {
   :root { --rail-floating: 1; }
   .wiki-layout { flex-direction: column; align-items: stretch; }
+  /* The drawer holds under the header, so the toggle opens it where the reader
+     is rather than at the top of a page scrolled past; opaque, and under the
+     header it hangs from. */
   .wiki-sidebar {
-    position: static;
+    z-index: calc(var(--header-z, 40) - 1);
+    background: var(--rail-bg, var(--color-bg, Canvas));
     width: auto;
     height: auto;
     border-inline-end: none;
