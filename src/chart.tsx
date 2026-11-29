@@ -10,7 +10,8 @@
 // `--chart-down`, each if set. A count's line is curved; a price's is straight,
 // since a curve between two closes draws prices nobody paid. Events are marks
 // on the point they fall in, named in a tooltip over it, so a spike carries the
-// reason for it without words across the plot.
+// reason for it without words across the plot. A trading page can offer candle
+// intervals in place of ranges, each loading its last 300 bars.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AutoscaleInfo, IChartApi, ISeriesApi, ISeriesMarkersPluginApi, LineType, SeriesMarker, Time, UTCTimestamp } from 'lightweight-charts';
@@ -33,6 +34,10 @@ export type ChartMarker = { time: number; label: string };
 export type ChartView = { range: ChartRange; step: ChartStep | null };
 /** How a week or month is made from its days: a price's last, a count's total, a rate's mean. */
 export type ChartAggregate = 'last' | 'sum' | 'mean';
+/** A candle's width, for a chart that offers intervals in place of ranges. */
+export type ChartInterval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
+/** Candles at `interval`, from `from` (Unix seconds), oldest first. */
+export type ChartIntervalLoader = (interval: ChartInterval, from: number) => Promise<readonly ChartPoint[]>;
 
 const DAY = 86_400;
 const RANGE: Record<ChartRange, { label: string; span: number; resolution: ChartResolution }> = {
@@ -50,6 +55,19 @@ const STEP: Record<ChartStep, { label: string; span: number }> = {
 };
 
 const STEPS: readonly ChartStep[] = ['day', 'week', 'month'];
+
+const INTERVAL: Record<ChartInterval, { label: string; seconds: number }> = {
+  '1m': { label: '1m', seconds: 60 },
+  '5m': { label: '5m', seconds: 300 },
+  '15m': { label: '15m', seconds: 900 },
+  '1h': { label: '1H', seconds: 3600 },
+  '4h': { label: '4H', seconds: 4 * 3600 },
+  '1d': { label: '1D', seconds: DAY },
+};
+/** Every interval, finest first. */
+export const CHART_INTERVALS: readonly ChartInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
+/** The bars an interval loads: a screen of them, whatever the width. */
+const INTERVAL_BARS = 300;
 
 /** Every range, shortest first. A chart fed daily points offers the ones from 30D up. */
 export const CHART_RANGES: readonly ChartRange[] = ['24h', '7d', '30d', '90d', '1y', 'all'];
@@ -181,15 +199,9 @@ const fromZeroScale = (base: () => AutoscaleInfo | null) => {
 const ownScale = (base: () => AutoscaleInfo | null) => base();
 const MARGIN_TOP = 0.15;
 
-export interface TimeChartProps {
-  /** Daily points, oldest first, or a loader for every resolution the ranges need. */
-  series: readonly ChartPoint[] | ChartLoader;
+interface TimeChartCommon {
   /** Read by assistive technology, as the chart's name. */
   label: string;
-  /** The ranges offered. A single one draws no buttons and shows every point. */
-  ranges?: readonly ChartRange[];
-  /** The range shown first. */
-  range?: ChartRange;
   /** A week or month of prices keeps its last; of counts, the total of its days; of rates, their mean. */
   aggregate?: ChartAggregate;
   /** The value axis starts at zero, so a quiet week does not read as a collapse. */
@@ -210,14 +222,40 @@ export interface TimeChartProps {
   controls?: ReactNode;
   /** Events marked on the points that hold them, each named in a tooltip. */
   markers?: readonly ChartMarker[];
+  className?: string;
+}
+
+/** A chart by range: daily points, or a loader for every resolution the ranges need. */
+interface TimeChartRanges extends TimeChartCommon {
+  series: readonly ChartPoint[] | ChartLoader;
+  /** The ranges offered. A single one draws no buttons and shows every point. */
+  ranges?: readonly ChartRange[];
+  /** The range shown first. */
+  range?: ChartRange;
   /** The step shown first, where the range can make it. */
   step?: ChartStep;
   /** Called with the range and step on mount and on every change. */
   onView?: (view: ChartView) => void;
-  className?: string;
+  intervals?: undefined;
+  interval?: undefined;
 }
 
-type Loaded = { resolution: ChartResolution; points: readonly ChartPoint[] } | { resolution: ChartResolution; error: string };
+/** A chart by candle interval: each interval offered loads its last 300 bars, drawn as they come. */
+interface TimeChartIntervals extends TimeChartCommon {
+  series: ChartIntervalLoader;
+  intervals: readonly ChartInterval[];
+  /** The interval shown first; 15m where it is offered. */
+  interval?: ChartInterval;
+  ranges?: undefined;
+  range?: undefined;
+  step?: undefined;
+  onView?: undefined;
+}
+
+export type TimeChartProps = TimeChartRanges | TimeChartIntervals;
+
+// Keyed by what was asked for: a range's resolution, or an interval.
+type Loaded = { resolution: ChartResolution | ChartInterval; points: readonly ChartPoint[] } | { resolution: ChartResolution | ChartInterval; error: string };
 
 type Series = {
   api: IChartApi;
@@ -239,22 +277,24 @@ type Series = {
  * `.chart-controls button[aria-pressed]`, and a site's stylesheet gives them
  * and the box their look; the line and fill are the canvas box's `color`.
  */
-export function TimeChart({
-  series,
-  label,
-  ranges = typeof series === 'function' ? CHART_RANGES : DAILY_RANGES,
-  range: initial = ranges.includes('30d') ? '30d' : ranges[0]!,
-  aggregate = 'last',
-  fromZero = false,
-  format = formatChartValue,
-  candles: initialCandles = false,
-  height,
-  controls,
-  markers,
-  step: initialStep,
-  onView,
-  className,
-}: TimeChartProps) {
+export function TimeChart(props: TimeChartProps) {
+  const {
+    series,
+    label,
+    aggregate = 'last',
+    fromZero = false,
+    format = formatChartValue,
+    candles: initialCandles = false,
+    height,
+    controls,
+    markers,
+    step: initialStep,
+    onView,
+    className,
+  } = props;
+  const intervals = props.intervals ?? null;
+  const ranges = intervals ? [] : props.ranges ?? (typeof series === 'function' ? CHART_RANGES : DAILY_RANGES);
+  const initial = props.range ?? (ranges.includes('30d') ? '30d' : ranges[0] ?? '30d');
   const box = useRef<HTMLDivElement>(null);
   const formatRef = useRef(format);
   formatRef.current = format;
@@ -266,13 +306,18 @@ export function TimeChart({
   const [lib, setLib] = useState<{ status: 'loading' } | { status: 'ready'; series: Series } | { status: 'failed' }>({ status: 'loading' });
   const chart = lib.status === 'ready' ? lib.series : null;
   const [range, setRange] = useState(initial);
+  const [interval, setChartInterval] = useState<ChartInterval>(
+    props.interval ?? (intervals?.includes('15m') ? '15m' : intervals?.[0] ?? '1d'),
+  );
   const [step, setStep] = useState<ChartStep | null>(initialStep ?? null);
   const [candles, setCandles] = useState(initialCandles);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The marker under the crosshair, at the cursor, in the box's pixels.
   const [tip, setTip] = useState<{ x: number; y: number; label: string } | null>(null);
   const placed = useRef(new Map<number, string>());
-  const resolution = RANGE[range].resolution;
+  // What the loader is asked for and what its answer is cached under.
+  const resolution = intervals ? interval : RANGE[range].resolution;
+  const daily = resolution === 'day';
 
   useEffect(() => {
     const el = box.current;
@@ -376,7 +421,7 @@ export function TimeChart({
   }, [chart, fromZero, aggregate]);
 
   // One request per resolution for the life of the loader: every range from 30D up reads the same days.
-  const cache = useRef(new Map<ChartResolution, Promise<readonly ChartPoint[]>>());
+  const cache = useRef(new Map<ChartResolution | ChartInterval, Promise<readonly ChartPoint[]>>());
   useEffect(() => {
     cache.current.clear();
   }, [series]);
@@ -386,7 +431,9 @@ export function TimeChart({
     let request = cache.current.get(resolution);
     if (!request) {
       const now = Math.floor(Date.now() / 1000);
-      request = series(resolution, resolution === 'day' ? 0 : now - RANGE[range].span);
+      request = intervals
+        ? (series as ChartIntervalLoader)(interval, now - INTERVAL_BARS * INTERVAL[interval].seconds)
+        : (series as ChartLoader)(resolution as ChartResolution, daily ? 0 : now - RANGE[range].span);
       cache.current.set(resolution, request);
       request.catch(() => cache.current.delete(resolution));
     }
@@ -397,7 +444,7 @@ export function TimeChart({
     return () => {
       current = false;
     };
-  }, [series, resolution, range]);
+  }, [series, resolution, range, interval]);
 
   const source = useMemo<Loaded | null>(
     () => (typeof series === 'function' ? (loaded?.resolution === resolution ? loaded : null) : { resolution: 'day', points: series }),
@@ -417,7 +464,7 @@ export function TimeChart({
       ohlc: aggregate === 'last' && shown.length > 0 && shown.every(isCandle),
       volume: shown.some(p => p.volume !== undefined),
     });
-    if (resolution !== 'day' || !windowed.length) return drawn(windowed, [], null);
+    if (!daily || !windowed.length) return drawn(windowed, [], null);
     const { steps, fallback } = chartSteps(end - windowed[0]!.time, spacing(points));
     const chosen = step && steps.includes(step) ? step : fallback;
     // The points' own step draws them as they are: a Sunday's reading stays on its Sunday.
@@ -425,7 +472,7 @@ export function TimeChart({
     // A stepped range starts on a whole week or month, so its first total is not a few days of one.
     const from = bucketStart(windowed[0]!.time, chosen);
     return drawn(bucketChart(points.filter(p => p.time >= from), chosen, aggregate), steps, chosen);
-  }, [points, range, ranges.length, resolution, step, aggregate]);
+  }, [points, range, ranges.length, daily, step, aggregate]);
 
   // While a resolution loads, the last one stays under the skeleton; an empty or failed one clears it.
   useEffect(() => {
@@ -437,7 +484,7 @@ export function TimeChart({
     // A point with no volume is a stretch nothing traded in: its candle and its bar leave the slot
     // empty rather than draw a flat dash. The last one always draws, as the price now.
     const idle = (p: ChartPoint, i: number) => p.volume === 0 && i < shown.length - 1;
-    c.api.applyOptions({ timeScale: { timeVisible: source.resolution !== 'day' } });
+    c.api.applyOptions({ timeScale: { timeVisible: source.resolution !== 'day' && source.resolution !== '1d' } });
     c.area.applyOptions({ visible: !asCandles });
     c.candle.applyOptions({ visible: asCandles });
     c.area.setData(asCandles ? [] : shown.map(p => ({ time: time(p), value: p.value })));
@@ -474,7 +521,7 @@ export function TimeChart({
 
   // The steps always show where a range is drawn by day, so the buttons do not jump about; one
   // the range cannot make (any, under 24H and 7D) is disabled.
-  const daily = ranges.some(r => RANGE[r].resolution === 'day');
+  const stepped = ranges.some(r => RANGE[r].resolution === 'day');
   const status =
     lib.status === 'failed'
       ? 'The chart could not load. Reload the page.'
@@ -503,7 +550,7 @@ export function TimeChart({
       )}
       {!status && (!chart || !points) && <div className="chart-status skeleton" aria-hidden />}
       {status && <p className="chart-status">{status}</p>}
-      {(controls || ranges.length > 1 || daily || view?.ohlc) && (
+      {(controls || ranges.length > 1 || stepped || (intervals?.length ?? 0) > 1 || view?.ohlc) && (
         <div className="chart-controls">
           {controls}
           {ranges.length > 1 && (
@@ -515,7 +562,16 @@ export function TimeChart({
               ))}
             </div>
           )}
-          {daily && (
+          {intervals && intervals.length > 1 && (
+            <div role="group" aria-label="Interval">
+              {intervals.map(i => (
+                <button key={i} type="button" aria-pressed={i === interval} onClick={() => setChartInterval(i)} title={`One candle per ${i}`}>
+                  {INTERVAL[i].label}
+                </button>
+              ))}
+            </div>
+          )}
+          {stepped && (
             <div role="group" aria-label="Step">
               {STEPS.map(s => (
                 <button

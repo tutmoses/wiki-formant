@@ -293,7 +293,7 @@ import { Rail } from 'wiki-formant/next';
 - `SearchField` is the search box every wiki shares, on `useTypeahead`: a GET `<form>` to `action` with `name="q"`, the first few rows under it as links (`hrefOf`, `renderRow`), a last row to `action?q=`, and a note for a failed or empty search. Enter opens the results page unless the arrows chose a row; Escape and a click outside shut the list; "/" reaches it, calling `reveal` first for a field hidden in a closed rail. An `icon` folds it to a magnifier until opened, and again when left empty or a row is followed: that is `SearchFold({ label, icon, href, at, className, toggleClassName, children })`, which wraps any search form of a site's own the same way (`<search data-folded>` > the toggle while folded; "/" opens it and focuses its input; Escape or a blur with the input empty folds it, as does a change of `at`, the page it was opened on). Its classes are always `search-field` > `__form` > `__input`, `__toggle`, `__list` > `__item` (`--active`; the last row also `__all`), `__note`, which `base.css` draws as a dropdown on the `--ui-*` tokens; `classNames` adds a site's own to each. `navigate` (the router's push) and the words (`all`, `empty`, `failed`) are the site's.
 - `useSnapRow` is a carousel as a scroll-snapped row: `step`, `go(i)` and `at`, no markup.
 - `useClickOutside` ignores a container hidden at the current breakpoint (`offsetParent`).
-- `useUnsavedChanges(dirty)` asks before leaving and returns `confirmLeave()` for a client-side navigation; `useSaveShortcut(save)` binds ⌘S / Ctrl+S; `useSearchShortcut(open)` is "/" to search, with `focusShown(input)`.
+- `useUnsavedChanges(dirty)` asks before leaving and returns `confirmLeave()` for a client-side navigation; `useSaveShortcut(save)` binds ⌘S / Ctrl+S; `useSearchShortcut(open)` is "/" to search, and ⌘K / Ctrl+K even from inside a field, with `focusShown(input)`; `usePoll(read, ms, deps?)` calls `read(signal)` every `ms` while the tab is visible, aborting the last read when the next starts, and `ms` null turns it off.
 - `SortHeader` renders `useTableSort`'s `headerProps(key)` as a `<th aria-sort>` holding a `<button>`, the markup `sortTables` writes.
 - `useBlockOperations(blocks, setBlocks, { duplicate })` and `BlockActions` are a block list's five edits and their buttons; `useRevisionRestore(restore, { onRestored })` confirms and restores, `restoreViaPost(endpoint)` being the usual `restore`.
 - `useArticlePasses(ref, [blocks])` runs `wiki-formant/dom`'s passes and renders math with KaTeX (an optional peer, loaded only when a page has `$$…$$`, `\[…\]` or `\(…\)`).
@@ -827,9 +827,11 @@ const rdt = await loadRadixWallet({
 <TimeChart series={days} label="Transactions" aggregate="sum" fromZero
   markers={[{ time: haltAt, label: 'Network halt' }]} step="month" onView={v => keep(v)} />
 <TimeChart series={load} label="Price" format={formatPrice} range="30d" candles />
+<TimeChart series={candlesAt} label="Price" intervals={CHART_INTERVALS} interval="15m" candles />
 ```
 
 - `series` is the points or a loader asked for `'hour'` (24H), `'4h'` (7D) or `'day'`, once each.
+- A trading page passes `intervals` in place of ranges, any of `CHART_INTERVALS` (`1m` to `1d`), and a `ChartIntervalLoader` asked for each interval's last 300 bars, once each.
 - The default step is the finest that makes 200 points or fewer; no step is finer than the points. `aggregate` is `last` for a price, `sum` for a count, `mean` for a rate. A stepped range starts on a whole week or month.
 - Points with `open`, `high` and `low` get a candles switch; with `volume`, a volume pane. A zero-volume point leaves its slot empty.
 - `format` gets the tick spacing too; `stepDecimals` and `formatChartValue` keep ticks at one precision. `markers` are tooltips on the last point at or before each event.

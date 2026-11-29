@@ -1264,9 +1264,10 @@ export function useSaveShortcut(save: () => void): void {
 
 /**
  * "/" opens search from anywhere, Wikipedia's key, unless the reader is
- * already typing. `open` focuses the field, or opens whatever holds it, and
- * returns false when there is nothing to open (a field hidden at this width),
- * which leaves the key to the page.
+ * already typing; ⌘K (Ctrl+K off a Mac) opens it even then, since the modifier
+ * cannot be typed into a field by accident. `open` focuses the field, or opens
+ * whatever holds it, and returns false when there is nothing to open (a field
+ * hidden at this width), which leaves the key to the page.
  */
 export function useSearchShortcut(open: () => boolean | void): void {
   const latest = useRef(open);
@@ -1275,14 +1276,62 @@ export function useSearchShortcut(open: () => boolean | void): void {
   });
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const commandK = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      if (!commandK) {
+        if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      }
       if (latest.current() !== false) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
+
+/**
+ * Calls `read` every `ms` while the tab is visible: at once on start and on
+ * coming back, never while hidden, since a backgrounded tab asking forever is
+ * the whole cost of a live feed and nobody is reading it. Each read gets a
+ * signal that aborts when the next one starts, the poll stops or the component
+ * goes, so a late answer never lands over a newer one; `read` passes it to
+ * `fetch` and writes nothing once it has aborted. `ms` null turns the poll off,
+ * and a change in `deps` restarts it with an immediate read. `read` itself may
+ * change on every render.
+ */
+export function usePoll(read: (signal: AbortSignal) => Promise<void>, ms: number | null, deps: DependencyList = []): void {
+  const latest = useRef(read);
+  useEffect(() => {
+    latest.current = read;
+  });
+  useEffect(() => {
+    if (ms === null) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let current: AbortController | undefined;
+    const tick = () => {
+      current?.abort();
+      const ctrl = (current = new AbortController());
+      latest.current(ctrl.signal).catch(() => {});
+    };
+    const start = () => {
+      if (timer) return;
+      tick();
+      timer = setInterval(tick, ms);
+    };
+    const stop = () => {
+      clearInterval(timer);
+      timer = undefined;
+      current?.abort();
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ms, ...deps]);
 }
 
 /** Focus a search field that is shown: `useSearchShortcut(() => focusShown(ref.current))`. */
