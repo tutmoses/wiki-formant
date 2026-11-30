@@ -60,7 +60,7 @@ interface Figure {
  * days of no one engaging, and time on page from the day it was first reported.
  */
 const figuresOf = ({ previous: p, ...d }: Digest): Figure[] => [
-  { label: 'Visitors', value: count(d.visitors), delta: change(d.visitors, p.visitors), day: r => r.visitors },
+  { label: 'Unique visitors', value: count(d.visitors), delta: change(d.visitors, p.visitors), day: r => r.visitors },
   { label: 'Page views', value: count(d.pageviews), delta: change(d.pageviews, p.pageviews), day: r => r.pageviews },
   {
     label: 'Views per visit',
