@@ -579,7 +579,7 @@ const rules = crawlerRules({ allow: '/', disallow, aiAllow });
 
 - Every agent group allows the agent surface (`/api/mcp`, `/llms.txt`, `/openapi.json`, `/.well-known/`); `aiAllow` adds the origin's own.
 - Search engines get the HTML site and no twins (`/*.md$`, plus `searchDisallow`). The `?_rsc=` prefetch payload is refused in every group.
-- `trackAiBot` counts a rostered crawler anywhere, and anything but a search engine asking for what only agents read. `load` is a dynamic import so the proxy does not load a database client.
+- `trackAiBot` counts a rostered crawler anywhere, a request whose `Accept` names `text/markdown`, and anything but a search engine or a browser's user agent asking for what only agents read. A browser's name on a twin's address is not counted: a scraper rotating addresses would be an agent a request. `load` is a dynamic import so the proxy does not load a database client.
 
 ## Rendered-article passes
 

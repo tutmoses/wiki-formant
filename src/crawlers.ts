@@ -14,7 +14,7 @@
 // to `*` and is granted whatever that grants.
 
 import type { Tracker } from './analytics.js';
-import { wantsMarkdown } from './http.js';
+import { accepts } from './http.js';
 import type { HeaderReader } from './rate-limit.js';
 
 export interface AiCrawler {
@@ -153,12 +153,22 @@ export function crawlerRules(opts: {
  */
 const AGENT_ONLY = /\.md$|^\/llms[\w-]*\.txt$|^\/openapi\.json$|^\/\.well-known\//;
 
+/** A browser's user agent, or one posing as it: `Mozilla/…` with no product after `compatible;`, all `digest` could call it. */
+const BROWSER = /^Mozilla\/(?!.*compatible;)/;
+
 /**
  * Count an agent's visit from a proxy, without holding up its response: a
  * crawler on the roster wherever it goes, and anything but a search engine
  * that asks for what only agents read, since most agents are on no roster.
  * The user agent is kept beside the label, so `digest` can name an agent the
  * roster does not know and leave out the site's own.
+ *
+ * An agent is one address and user agent a day, so a caller under a browser's
+ * name is counted only where its `Accept` names `text/markdown`, which no
+ * browser sends and no link leads to. The address of a twin is not enough from
+ * it: a scraper that changes address and browser at every request asks for the
+ * same, and each request would be an agent. `text/plain` is no request for
+ * markdown here, since link crawlers list it on every page.
  *
  * `load` is a dynamic import of the module that records it, because that
  * module pulls in a database client, and a static import would load it for
@@ -174,7 +184,9 @@ export function trackAiBot(
   const bot = detectAiBot(ua);
   const agent =
     bot !== null ||
-    (!!ua && !SEARCH_ENGINES.some(s => ua.includes(s)) && (AGENT_ONLY.test(new URL(request.url).pathname) || wantsMarkdown(request)));
+    (!!ua &&
+      !SEARCH_ENGINES.some(s => ua.includes(s)) &&
+      (accepts(request, 'text/markdown') || (!BROWSER.test(ua) && AGENT_ONLY.test(new URL(request.url).pathname))));
   if (agent) {
     const props = { ...(bot ? { bot } : {}), ua: ua.slice(0, 80) };
     event.waitUntil(load().then(m => m.trackEvent('AI Bot Visit', request.url, props, request.headers)));

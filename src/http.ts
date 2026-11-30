@@ -174,18 +174,17 @@ export function cacheTagHeaders(tags: string | readonly string[]): Record<string
  * cache could hand the markdown to the next JSON client, or the reverse.
  */
 export function wantsMarkdown(request: { url: string; headers: { get(name: string): string | null | undefined } }): boolean {
-  return (
-    new URL(request.url).searchParams.get('format') === 'text' ||
-    (request.headers.get('accept') ?? '').split(',').some(acceptsText)
-  );
+  return new URL(request.url).searchParams.get('format') === 'text' || accepts(request, 'text/markdown', 'text/plain');
 }
 
-/** One Accept media range naming markdown or plain text at a weight above zero: `q=0` means "not this". */
-function acceptsText(range: string): boolean {
-  const [type, ...params] = range.toLowerCase().split(';').map(s => s.replace(/\s/g, ''));
-  if (type !== 'text/markdown' && type !== 'text/plain') return false;
-  const q = params.find(p => p.startsWith('q='));
-  return !q || Number(q.slice(2)) > 0;
+/** Whether a request's Accept names one of `types` at a weight above zero: `q=0` means "not this". */
+export function accepts(request: { headers: { get(name: string): string | null | undefined } }, ...types: string[]): boolean {
+  return (request.headers.get('accept') ?? '').split(',').some(range => {
+    const [type = '', ...params] = range.toLowerCase().split(';').map(s => s.replace(/\s/g, ''));
+    if (!types.includes(type)) return false;
+    const q = params.find(p => p.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
 }
 
 /** The header every response from a content-negotiated URL carries. */
