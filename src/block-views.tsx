@@ -27,6 +27,7 @@ import { Anchor } from './react-server.js';
 import type { WikiLinkComponent } from './react-server.js';
 import { safeLinkHref } from './validation.js';
 import { cx } from './html.js';
+import { Covered, type CoverFn } from './banner.js';
 import { BANNER_LABELS, BANNER_MESSAGES, bannerVariant, plainText } from './text.js';
 
 /** A one-line field as the HTML it holds, cleaned by `sanitizeCoreLeaf` (`sanitizeLine`) on its way here. */
@@ -145,10 +146,13 @@ export function LinkGridView({
   groups,
   intro,
   link: Link = Anchor,
+  cover,
 }: {
   groups?: readonly (LinkGridGroup & { id?: string })[];
   intro?: string;
   link?: WikiLinkComponent;
+  /** Each link to a page wears its page's cover, its label drawn over it (`Covered`); a link out stays a pill. */
+  cover?: CoverFn;
 }) {
   return (
     <div className="link-grid">
@@ -169,7 +173,7 @@ export function LinkGridView({
               return /^https?:\/\//.test(href) ? (
                 <a key={i} href={href} target="_blank" rel="noopener">{item.label}</a>
               ) : (
-                <Link key={i} href={href}>{item.label}</Link>
+                <Link key={i} href={href}>{cover ? <Covered cover={cover} href={href} label={item.label} /> : item.label}</Link>
               );
             })}
           </div>

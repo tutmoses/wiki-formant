@@ -499,6 +499,12 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .wiki-card__status { flex-shrink: 0; font-size: 0.6875rem; color: var(--ui-muted); }
 .wiki-card__blurb { display: -webkit-box; overflow: hidden; font-size: var(--ui-small); line-height: 1.4; color: var(--ui-muted); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .wiki-card--thumb { padding: 0; overflow: hidden; }
+/* A link's label over its cover (`Covered`): the frame is the cover's, the
+   label sits on its foot, and a link holding one gives up its own padding. */
+.wiki-cover { position: relative; display: block; overflow: hidden; }
+.wiki-cover > .wiki-cover__title { position: absolute; inset: auto 0 0 0; }
+:is(.see-also-item, .wiki-card, .link-grid-pills > a):has(> .wiki-cover) { padding: 0; overflow: hidden; }
+.see-also-item:has(> .wiki-cover) > .see-also-detail { padding: 0 0.75rem 0.75rem; }
 .wiki-card--thumb > .wiki-card__body { display: flex; flex-direction: column; gap: 0.5rem; padding: var(--ui-pad); }
 
 .section-card { display: flex; flex-direction: column; gap: 0.5rem; padding: var(--ui-pad); transition: border-color 150ms; }

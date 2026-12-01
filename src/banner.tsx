@@ -119,3 +119,33 @@ export function CardBanner({ seed, picture, mark, className, style }: { seed: st
     </span>
   );
 }
+
+/**
+ * A link's cover, drawn by the wiki: the page's picture where the list has
+ * one, else its art, seeded by the page's address alone so that any link to a
+ * page, whatever its label, wears the art the page is headed with. The wiki's
+ * `CardBanner` in its palette, with its own image element.
+ */
+export type CoverFn = (page: { href: string; picture?: string | null }) => ReactNode;
+
+/**
+ * A link's label over its cover (`.wiki-cover`), the way a social card carries
+ * its title; the label alone where the list has no cover. Every list of links
+ * to pages draws its labels through this, so one `CoverFn` covers them all.
+ */
+export function Covered({ cover, href, picture, label, className, as: Tag = 'span' }: {
+  cover?: CoverFn;
+  href: string;
+  picture?: string | null;
+  label: ReactNode;
+  className?: string;
+  as?: 'span' | 'h3';
+}): ReactElement {
+  if (!cover) return <Tag className={className}>{label}</Tag>;
+  return (
+    <span className="wiki-cover">
+      {cover({ href, picture })}
+      <Tag className={className ? `wiki-cover__title ${className}` : 'wiki-cover__title'}>{label}</Tag>
+    </span>
+  );
+}

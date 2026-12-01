@@ -23,6 +23,7 @@ import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import { Beacon, RailToggle, SidebarProvider, Toaster, WikiLinkPreview, type RailLink, type WikiLinkPreviewProps } from './react.js';
 import type { WikiNode } from './tree.js';
 import { SEE_ALSO_ID } from './headings.js';
+import { Covered, type CoverFn } from './banner.js';
 import type { License } from './license.js';
 import type { SiteDefinition } from './metadata.js';
 import { followLinkProps, type XAccount } from './social.js';
@@ -263,8 +264,8 @@ export function FacetSummary({ shown, total, name, clearHref, link: Link = Ancho
 // ---- see also ------------------------------------------------------------------
 
 export interface RelatedPagesProps {
-  /** `rankRelated`'s pages, with the hrefs the wiki builds. */
-  pages: readonly { href: string; title: string; detail?: string }[];
+  /** `rankRelated`'s pages, with the hrefs the wiki builds; `picture` is a page's own, for `cover`. */
+  pages: readonly { href: string; title: string; detail?: string; picture?: string | null }[];
   /** The heading's words — the wiki's own, since they name its sections. */
   heading: ReactNode;
   /**
@@ -273,6 +274,8 @@ export interface RelatedPagesProps {
    */
   href?: string;
   link?: WikiLinkComponent;
+  /** Each page's cover, its title drawn over it (`Covered`). */
+  cover?: CoverFn;
   /** Unique on the page; ties the landmark to its heading. */
   id?: string;
 }
@@ -282,7 +285,7 @@ export interface RelatedPagesProps {
  * list, because the two copies this replaced split those between them: one had
  * the landmark and the list, the other neither.
  */
-export function RelatedPages({ pages, heading, href, link: Link = Anchor, id = SEE_ALSO_ID }: RelatedPagesProps) {
+export function RelatedPages({ pages, heading, href, link: Link = Anchor, cover, id = SEE_ALSO_ID }: RelatedPagesProps) {
   if (!pages.length) return null;
   return (
     <aside className="see-also" aria-labelledby={id}>
@@ -293,7 +296,7 @@ export function RelatedPages({ pages, heading, href, link: Link = Anchor, id = S
         {pages.map(p => (
           <li key={p.href}>
             <Link href={p.href} className="see-also-item">
-              <span className="see-also-title">{p.title}</span>
+              <Covered cover={cover} href={p.href} picture={p.picture} label={p.title} className="see-also-title" />
               {p.detail && <span className="see-also-detail">{p.detail}</span>}
             </Link>
           </li>
@@ -932,6 +935,8 @@ export interface IndexCard {
   status?: ReactNode;
   /** A banner along its top: `CardBanner`. */
   thumb?: ReactNode;
+  /** A page tile's own picture, for `SectionIndex`'s `cover`. */
+  picture?: string | null;
 }
 
 export interface IndexGroup {
@@ -1001,7 +1006,7 @@ export function IndexCards({ cards, link }: { cards: readonly IndexCard[]; link?
  * tooltip), every page once.
  * `level` is the heads' heading level.
  */
-export function SectionIndex({ groups, level = 2, link: Link = Anchor, className }: { groups: readonly IndexGroup[]; level?: 2 | 3; link?: WikiLinkComponent; className?: string }) {
+export function SectionIndex({ groups, level = 2, link: Link = Anchor, cover, className }: { groups: readonly IndexGroup[]; level?: 2 | 3; link?: WikiLinkComponent; cover?: CoverFn; className?: string }) {
   const H = `h${level}` as const;
   return (
     <div className={className ? `wiki-cats ${className}` : 'wiki-cats'}>
@@ -1032,7 +1037,7 @@ export function SectionIndex({ groups, level = 2, link: Link = Anchor, className
               <div className="wiki-grid">
                 {group.pages.map(page => (
                   <Link key={page.href} href={page.href} title={typeof page.blurb === 'string' ? page.blurb : undefined} className="wiki-card">
-                    <span className="wiki-card__title">{page.title}</span>
+                    <Covered cover={cover} href={page.href} picture={page.picture} label={page.title} className="wiki-card__title" />
                   </Link>
                 ))}
               </div>

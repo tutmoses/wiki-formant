@@ -483,6 +483,7 @@ import { PageBanner, CardBanner } from 'wiki-formant/banner';
 ```
 
 - Every page has a banner: a page without a picture gets art seeded by `seed`, the same on every render, server and browser. `CardBanner` is the same picture or art at the top of the page's card, cropped to 4:1; seed both alike, so a card and its page match.
+- A `CoverFn` is a wiki's cover for any link to a page, given its `href` and the page's `picture` where the list has it: seed the art by the address, as the page's own banner is, and every link to a page can draw its art whatever its label. `RelatedPages`, `SectionIndex`'s page tiles and `LinkGridView`'s links to pages each take `cover` and draw their labels over it through `Covered`, which a wiki's own cards use too.
 - A listing carries `banner`, the picture both show: `metadata.banner` unless the store's `banner` option reads it elsewhere, such as the article's first picture.
 - The art is inline SVG with a class per role, coloured by custom properties: `--banner-from` and `--banner-to` the gradient (transparent unset), `--banner-mid` the blobs and half the shapes (`--ui-muted` unset), `--banner-ink` the rest and the dots (`--ui-accent` unset), over `--banner-field` (`--ui-surface` unset). A category's palette or a section's band is a style on the frame.
 - `mark` replaces the triangle with a wiki's own shape, as a path from its anchor, size and generator. `fill-opacity` on a role's class dims it under a title.

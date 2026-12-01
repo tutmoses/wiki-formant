@@ -32,8 +32,8 @@ export interface CategorySection {
   description?: string;
   /** Pages in the section's whole branch. */
   total: number;
-  /** Its own pages, in that listing's order, then its sections, so neither half of a mixed one hides. */
-  links: { title: string; href: string }[];
+  /** Its own pages, in that listing's order, then its sections, so neither half of a mixed one hides. `picture` is a page's own, for a cover. */
+  links: { title: string; href: string; picture?: string | null }[];
 }
 
 export type CategoryQuery = Record<string, string | string[] | undefined>;
@@ -47,7 +47,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
  * the other, whatever the set's size: a blog of thirty posts is still newest
  * first, though it is too short for an A–Z index.
  */
-export async function categoryView<P extends FacetablePage & { tagPath: string; slug: string }>(
+export async function categoryView<P extends FacetablePage & { tagPath: string; slug: string; bannerImage?: string | null }>(
   { tree, taxonomy, pages: reader }: { tree: WikiTree<WikiNode>; taxonomy: Taxonomy; pages: CategoryReader<P> },
   tagPath: string,
   query: CategoryQuery,
@@ -80,7 +80,7 @@ export async function categoryView<P extends FacetablePage & { tagPath: string; 
         description: child.description,
         total: refs.filter(r => r.tagPath === path || r.tagPath.startsWith(`${path}/`)).length,
         links: [
-          ...direct.slice(0, cardPages).map(p => ({ title: p.title, href: href(p.tagPath, p.slug) })),
+          ...direct.slice(0, cardPages).map(p => ({ title: p.title, href: href(p.tagPath, p.slug), picture: p.bannerImage })),
           ...(child.children ?? []).filter(g => !g.hidden).map(g => ({ title: g.name, href: href(`${path}/${g.slug}`, '') })),
         ],
       };
