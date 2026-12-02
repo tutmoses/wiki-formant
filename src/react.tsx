@@ -35,6 +35,7 @@ import {
 import { activateTabGroups, addCopyButtons, hydrateTweetEmbeds, onTweetResize, sizeTweetEmbed, sortTables, startBeacon } from './dom.js';
 import { comboboxAria, type ComboboxAria } from './combobox.js';
 import { EmptyState } from './empty-state.js';
+import { cx } from './html.js';
 import type { WikiLinkComponent } from './react-server.js';
 import { answerOf, canStartSave, savePhaseAfter, type ActionAnswer, type SaveEvent, type SaveExtra, type SavePhase } from './save.js';
 import {
@@ -2474,6 +2475,26 @@ export function useArticlePasses(ref: RefObject<HTMLElement | null>, deps: Depen
     return onTweetResize((height, source) => sizeTweetEmbed(root, height, source));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+}
+
+/**
+ * A page's blocks as a `.stack`, each in a slot of its own, with the article
+ * passes run over them whenever they change. The switch over a block's type is
+ * the caller's (`render`), as the block union is.
+ */
+export function BlockStack<B extends { id: string }>({ blocks, render, className }: {
+  blocks: readonly B[];
+  render: (block: B) => ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useArticlePasses(ref, [blocks]);
+  if (!blocks.length) return null;
+  return (
+    <div ref={ref} className={cx('stack', className)}>
+      {blocks.map(block => <div key={block.id}>{render(block)}</div>)}
+    </div>
+  );
 }
 
 /**
