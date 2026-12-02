@@ -19,7 +19,7 @@
  * The modern era: every request carries its own version and client
  * capabilities in `params._meta`. No handshake, no session, no `ping`, no batch.
  */
-export const MCP_MODERN_VERSIONS = ['2026-07-28'] as const;
+const MCP_MODERN_VERSIONS = ['2026-07-28'] as const;
 
 /**
  * The legacy era, negotiated by an `initialize` handshake.
@@ -50,7 +50,7 @@ export const MCP_PROTOCOL_VERSION: McpProtocolVersion = MCP_PROTOCOL_VERSIONS[0]
 export const MCP_LEGACY_PROTOCOL_VERSION: LegacyVersion = MCP_LEGACY_VERSIONS[0];
 
 /** The reserved `_meta` keys the modern era is spelled in. */
-export const MCP_META = {
+const MCP_META = {
   protocolVersion: 'io.modelcontextprotocol/protocolVersion',
   clientCapabilities: 'io.modelcontextprotocol/clientCapabilities',
   serverInfo: 'io.modelcontextprotocol/serverInfo',
@@ -884,7 +884,7 @@ async function handleMcp(
 // on every call — and one missing entry fails the preflight, not the POST,
 // which reads as "the server is down".
 
-export const MCP_CORS: Record<string, string> = {
+const MCP_CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers':

@@ -842,7 +842,7 @@ const citation = ({ publisher, title, date, url }: Omit<CiteProps, 'className'>)
  * not copied by a button, so it works with no script and a reader can take
  * part of it.
  */
-export function Cite({ className = 'article-cite', ...page }: CiteProps) {
+function Cite({ className = 'article-cite', ...page }: CiteProps) {
   return (
     <details className={className}>
       <summary>Cite</summary>
@@ -960,7 +960,7 @@ export interface IndexGroup {
  * under it, and a banner above them where it has one. The same card wherever a
  * section is listed, so a section looks the same from every page that lists it.
  */
-export function IndexCardLink({ card, link: Link = Anchor }: { card: IndexCard; link?: WikiLinkComponent }) {
+function IndexCardLink({ card, link: Link = Anchor }: { card: IndexCard; link?: WikiLinkComponent }) {
   const text = (
     <>
       <span className="wiki-card__head">

@@ -305,7 +305,7 @@ const sameHeadings = (a: TocHeading[], b: TocHeading[]): boolean =>
  * order winning. A rail's comes from `Rail`, which reads the headings a page
  * handed up through `RailHeadings`.
  */
-export function TableOfContents({
+function TableOfContents({
   headings,
   classNames = RAIL_TOC_CLASSES,
   icon = railChevron,
@@ -790,7 +790,7 @@ export interface LinkPreviewState<T> {
  * viewport-clamp arithmetic, the same per-href cache. They differed in exactly
  * three things, and those three are the options above.
  */
-export function useLinkPreview<T>({
+function useLinkPreview<T>({
   eligible,
   fetch,
   cardClassName = 'link-preview-card',
@@ -909,7 +909,7 @@ export function useLinkPreview<T>({
  * a caller that has to move the card (out of a query container) passes its own
  * `style`.
  */
-export function LinkPreviewCard({
+function LinkPreviewCard({
   title,
   excerpt,
   bannerImage,
@@ -1414,7 +1414,7 @@ export function usePoll(read: (signal: AbortSignal) => Promise<void>, ms: number
 }
 
 /** Focus a search field that is shown: `useSearchShortcut(() => focusShown(ref.current))`. */
-export const focusShown = (input: HTMLInputElement | null): boolean => {
+const focusShown = (input: HTMLInputElement | null): boolean => {
   // A field hidden at this width has no offsetParent.
   if (!input?.offsetParent) return false;
   input.focus();
@@ -2048,7 +2048,7 @@ export interface RailShellProps {
  *
  * With `prefix="wiki-sidebar"`, `wiki-formant/base.css` lays the rail out.
  */
-export function RailShell({ children, prefix = 'wiki-sidebar', label, className }: RailShellProps) {
+function RailShell({ children, prefix = 'wiki-sidebar', label, className }: RailShellProps) {
   const { open, setOpen, isMobile, ready } = useSidebar();
 
   const close = useCallback(
@@ -2256,7 +2256,7 @@ function RailList({ links, pathname, link: Link, nested }: Omit<RailGroupProps, 
  * had written this list, each with its own class names, and one set no
  * `aria-current` at all.
  */
-export function RailGroup({ label, ...list }: RailGroupProps) {
+function RailGroup({ label, ...list }: RailGroupProps) {
   const id = useId();
   return (
     <nav className="wiki-rail__group" aria-labelledby={label ? id : undefined}>

@@ -161,8 +161,8 @@ export function toListing<R extends { content?: unknown }>(row: R): Omit<R, 'con
 
 
 // The refusal's reading is `wiki-formant/save`'s, which a browser bundle loads
-// without this module's SQL; it is exported here too, where the 409 is thrown.
-export { conflictOf, mustReload, type ConflictReason } from './save.js';
+// without this module's SQL; its reason type is exported here too, where the 409 is thrown.
+export { type ConflictReason } from './save.js';
 const conflict = (reason: ConflictReason, message: string) => new HttpError(409, message, { conflict: reason });
 const SLUG_TAKEN = 'A page with that slug already exists in this category';
 

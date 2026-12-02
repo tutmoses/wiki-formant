@@ -399,7 +399,7 @@ export interface RootMetadataOptions {
  * verify the origin from `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION`
  * where the environment sets them.
  */
-export function rootMetadata(o: RootMetadataOptions) {
+function rootMetadata(o: RootMetadataOptions) {
   const google = process.env.GOOGLE_SITE_VERIFICATION;
   const bing = process.env.BING_SITE_VERIFICATION;
   return {

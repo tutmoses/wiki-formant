@@ -41,7 +41,7 @@ await store.save({ tagPath, slug, content, authorId, message, baseVersion: page.
 ```
 
 - **A save is one statement**: the page update and its revision in a CTE guarded on the version read. A lost race, a stale `baseVersion`, a page deleted since or a rename onto a taken slug writes nothing and throws a 409 `HttpError` whose body names the reason as `conflict`: `stale` and `deleted` mean reload, `taken` means another slug (`ConflictReason`).
-- **A client reads the refusal, never guesses it**: `mustReload(res.status, body)` is true for `stale` and `deleted`, so an editor stops autosave and says reload and an MCP write tool tells the agent to read the page again; `conflictOf(status, body)` is the reason itself, or null (`HttpError.extra` is a body too). Both are safe in a `'use client'` file.
+- **A client reads the refusal, never guesses it**: `conflictOf(status, body)` is the reason, or null (`HttpError.extra` is a body too); on `stale` and `deleted` an editor stops autosave and says reload and an MCP write tool tells the agent to read the page again. Safe in a `'use client'` file.
 - **The bump is the diff's**: added, removed or moved blocks are `major`, changed prose or title `minor`; `change` overrides it. A metadata-only save moves no version and writes no revision.
 - **History is diffed on read.** A revision stores the page as saved. `history(pageId, { limit })` reads one row more than it returns, so the oldest entry shown has its real predecessor.
 - **Listings carry a snippet, not the article**: `list`, `recent` and `byIds` drop `content`, and carry `banner`, the page's picture for its card (`metadata.banner`, or the `banner` option's reading).
@@ -68,12 +68,12 @@ const onSave = async () => {
 
 - **`SavePhase<X>`** is `idle`, `saving { attempt }`, `saved { at }`, `failed { error, retryable, status }` or `conflict { reason, error }`, plus the app's own phases `X` (`{ kind: 'deleting' }`, `{ kind: 'restoring'; after }`), which every transition carries through untouched.
 - **`savePhaseAfter(phase, event)`** is every move. `edit` clears a failure; `save-start` begins `attempt` unless in conflict; `answer { attempt, status, body }` and `network-error { attempt }` settle it; `reset` returns to idle. An answer for any attempt but the one in flight is dropped, so a late answer never lands over a newer save or into a reset editor.
-- **A 409 is read from its body**: `stale` and `deleted` (`mustReload`) are `conflict`, which outlasts every edit and save until `reset`; `taken`, and a 409 naming no reason, are a `failed` refusal fixed in place.
+- **A 409 is read from its body**: `stale` and `deleted` are `conflict`, which outlasts every edit and save until `reset`; `taken`, and a 409 naming no reason, are a `failed` refusal fixed in place.
 - **`retryable` is an outage**: nothing arrived, a 5xx, a 408 or a 429. Any other failure is a refusal only a change answers. A 5xx other than 503 names only its handler, so its words are replaced.
 - A failure's words are the event's `error`, else the body's `error`, else a default. `describeSavePhase(phase, dirty, extra?)` is the status line, and requires `extra`'s words when the app has phases of its own. `canStartSave(phase)` is idle, saved or failed.
 - A server action that answers `ActionAnswer` (`{ ok: true }`, or `{ ok: false, error, status?, conflict? }`) becomes an event's `status` and `body` through `answerOf`.
 - `useSavePhase()` (`wiki-formant/react`) runs it: `save(send, words?)` sends unless `canStartSave` says no, reads a `Response`'s JSON or an `ActionAnswer`, takes a throw as a network error, and resolves to `{ body }` only when this save landed. `edit`, `reset` and `set` (an app phase, or a failure found before sending) are the rest. `words(status, body, response)` puts an app's refusals into its own words.
-- `ConflictReason`, `conflictOf` and `mustReload` are defined here and re-exported from `wiki-formant/store`.
+- `ConflictReason` and `conflictOf` are defined here; `ConflictReason` is re-exported from `wiki-formant/store`.
 
 ## Tree
 

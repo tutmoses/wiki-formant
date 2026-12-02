@@ -235,7 +235,7 @@ function insertEmbed(
 }
 
 /** The table controls, shown only while the selection is inside a table. */
-export const TABLE_ACTIONS: ReadonlyArray<[command: string, label: string, danger?: boolean]> = [
+const TABLE_ACTIONS: ReadonlyArray<[command: string, label: string, danger?: boolean]> = [
   ['addColumnAfter', 'Add column'],
   ['addRowAfter', 'Add row'],
   ['deleteColumn', 'Remove column', true],
@@ -247,7 +247,7 @@ export const TABLE_ACTIONS: ReadonlyArray<[command: string, label: string, dange
 export type ActiveDescriptor = string | [string, Record<string, unknown>];
 
 /** Run one of `TABLE_ACTIONS` — the one place the command name is looked up untyped. */
-export function runTableAction(editor: Editor, command: string): void {
+function runTableAction(editor: Editor, command: string): void {
   const chain = editor.chain().focus() as unknown as Record<string, (() => { run: () => boolean }) | undefined>;
   chain[command]?.().run();
 }

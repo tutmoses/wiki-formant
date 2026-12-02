@@ -31,17 +31,6 @@ export type ReloadReason = Extract<ConflictReason, 'stale' | 'deleted'>;
 export const conflictOf = (status: number, body: { conflict?: unknown } | null | undefined): ConflictReason | null =>
   status === 409 ? CONFLICT_REASONS.find(r => r === body?.conflict) ?? null : null;
 
-/**
- * A refused save only a reload answers: `stale` or `deleted`. A `taken` slug is
- * fixed in place, and anything else is no conflict at all. An editor stops
- * autosave and says reload on this; an MCP write tool tells the agent to read
- * the page again. Safe in a browser bundle: it reads a status and a body.
- */
-export const mustReload = (status: number, body: { conflict?: unknown } | null | undefined): boolean => {
-  const reason = conflictOf(status, body);
-  return reason === 'stale' || reason === 'deleted';
-};
-
 /** An app's own phase beside the save's (`{ kind: 'deleting' }`). Its `kind` must not be one of `SaveKind`. */
 export type SaveExtra = { kind: string };
 
@@ -96,7 +85,7 @@ export type SaveEvent =
 const CORE: ReadonlySet<string> = new Set<SaveKind>(['idle', 'saving', 'saved', 'failed', 'conflict']);
 
 /** Whether a phase is the save's own, rather than one of the app's. */
-export const isSavePhase = <X extends SaveExtra>(phase: SavePhase<X>): phase is Exclude<SavePhase<X>, X> => CORE.has(phase.kind);
+const isSavePhase = <X extends SaveExtra>(phase: SavePhase<X>): phase is Exclude<SavePhase<X>, X> => CORE.has(phase.kind);
 
 /**
  * Whether Save may start from here: idle, saved or failed. Not while a save is

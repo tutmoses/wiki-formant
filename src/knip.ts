@@ -17,9 +17,9 @@ const config = {
     'src/app/.well-known/**/route.ts',
     'src/app/**/{sitemap,robots,manifest,opengraph-image,icon,apple-icon}.{ts,tsx}',
     'scripts/**/*.{ts,mts,mjs}',
-    'studio/**/*.mjs',
+    'brand-assets/*.mjs',
   ],
-  project: ['src/**/*.{ts,tsx}', 'scripts/**/*.{ts,mts,mjs}', 'studio/**/*.mjs'],
+  project: ['src/**/*.{ts,tsx}', 'scripts/**/*.{ts,mts,mjs}', 'brand-assets/*.mjs'],
   ignoreDependencies: [
     // Reached through `@tailwindcss/postcss` and the `@import` in globals.css.
     'tailwindcss',

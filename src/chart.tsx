@@ -65,7 +65,6 @@ const INTERVAL: Record<ChartInterval, { label: string; seconds: number }> = {
   '1d': { label: '1D', seconds: DAY },
 };
 /** Every interval, finest first. */
-export const CHART_INTERVALS: readonly ChartInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 /** The bars an interval loads: a screen of them, whatever the width. */
 const INTERVAL_BARS = 300;
 

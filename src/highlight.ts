@@ -41,7 +41,7 @@ function fold(text: string): Folded {
  * excluded `-word`, no stop word, no lone Latin letter or digit while a longer
  * word is there. A query of nothing but such words keeps them all.
  */
-export function searchTerms(query: string): string[] {
+function searchTerms(query: string): string[] {
   const words = fold(query.replace(/([\p{L}\p{N}])[-_]+(?=[\p{L}\p{N}])/gu, '$1 '))
     .folded.split(/\s+/)
     .filter(w => !w.startsWith('-'))
