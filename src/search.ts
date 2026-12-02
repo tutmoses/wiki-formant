@@ -7,14 +7,6 @@
 // literal tier and the full-text tier disagree about what a page says the
 // moment those two drift.
 //
-// They did drift. In September 2026 caper learned that
-// `jsonb_path_query_array(...)::text` renders a JSON array literal, so the
-// array's own syntax arrives as prose: a search for the literal `", "` matched
-// 262 of 262 pages, `\n` matched 245, and `ts_headline` windowed on the
-// punctuation and showed it to readers mid-snippet. caper fixed its two copies
-// together; radix-wiki's four (one DDL, three inline) kept the defect, and each
-// of the six carried a comment asserting they must stay identical.
-//
 // So the expression lives here, once, and every copy is derived. Nothing in
 // this module touches a database or a driver: it returns SQL text, and each
 // repo interpolates it into its own tagged template with its own table, scope
@@ -27,9 +19,8 @@
  *
  * `$.**.text` rather than the raw JSON, so block ids and `type` discriminators
  * cannot score as prose. In strict mode: lax, Postgres' default, unwraps each
- * array `.**` meets and visits its elements twice, so every value came out
- * twice — measured on all 624 miow pages in October 2026, doubling snippets and
- * every lexeme in `search_tsv`. `silent` keeps strict from raising on items
+ * array `.**` meets and visits its elements twice, so every value comes out
+ * twice, doubling snippets and every lexeme in `search_tsv`. `silent` keeps strict from raising on items
  * with no `text`. Then three classes of non-prose are collapsed to spaces:
  *
  *   - markup (`<[^>]*>`) and the `&nbsp;` entity

@@ -1,10 +1,8 @@
 // license.ts — the licence declaration every agent surface has to carry.
 //
 // S10 requires a licence on every export — llms.txt, the agent card, the
-// OpenAPI info block, the JSON-LD, the feed's `<copyright>` — and each repo
-// satisfied that requirement by writing the same block again. The shape was
-// identical in all three, and the sentence beginning "You may ingest, embed,
-// and redistribute" was verbatim in all three.
+// OpenAPI info block, the JSON-LD, the feed's `<copyright>` — and the shape and
+// the grant's wording are the same on every site.
 //
 // What is genuinely per-project is the scope: which half of a site the grant
 // covers, and what it deliberately excludes. That is the `scope` and `excludes`
@@ -93,8 +91,7 @@ export function licenseNote(license: License): string {
 
 /**
  * The OpenAPI 3.1 `info.license` object. Name plus SPDX `identifier` — the
- * spec makes `identifier` and `url` mutually exclusive, and the three specs
- * here had each picked a different pair, one of them a hand-typed name.
+ * spec makes `identifier` and `url` mutually exclusive.
  */
 export function openApiLicense(license: License): { name: string; identifier: string } {
   return { name: license.name, identifier: license.spdx };

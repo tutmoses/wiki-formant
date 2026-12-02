@@ -1,12 +1,8 @@
 // tree.ts – a wiki's category tree, and what a URL path means against it.
 //
-// Three wikis declared their tree three ways: radix-wiki's `TAG_HIERARCHY`
-// (slug + children, keys and sort inherited down the trail), caper's
-// `WIKI_CATEGORIES` (each node naming its full `tagPath`, with a `categoryTrail`
-// walk of its own) and acuiq's `WIKI_SECTIONS` (one flat level). Each then
-// re-derived the same answers by hand: is this a real category, which metadata
-// keys apply here, which article is this page "part of a series on", what sort
-// does a listing default to, which paths are back office.
+// The answers every wiki needs from its tree: is this a real category, which
+// metadata keys apply here, which article is this page "part of a series on",
+// what sort does a listing default to, which paths are back office.
 //
 // The node holds what every wiki reads; anything only one wiki reads (an XRD
 // threshold, a band, an icon set) rides on the node as an extra field, and the

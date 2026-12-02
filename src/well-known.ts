@@ -1,10 +1,8 @@
 // well-known.ts — the descriptors an agent finds before it knows anything else
 // about an origin: the A2A Agent Card and the MCP registry's domain proof.
 //
-// All three apps here serve both, and all three had written them out. The
-// registry-auth handler was identical bar a domain named in a comment; the
-// agent cards shared an envelope, a skills mapping and a cache header, and
-// differed only in the fields a card is *supposed* to differ in.
+// The agent cards share an envelope, a skills mapping and a cache header, and
+// differ only in the fields a card is *supposed* to differ in.
 //
 // Nothing here touches a framework: these return plain values, and the caller
 // wraps them in whatever its router wants. That keeps this package free of a
@@ -191,10 +189,9 @@ const SERVER_CARD_SCHEMA =
  * registry manifest that already single-sources the version. If the draft moves
  * again, move the route; if it dies, delete it.
  *
- * Projection is the point. One repo retyped `title` and `description` as
- * literals beside the manifest it was already importing, so it carried two
- * copies of its own description with nothing comparing them; a third retyped
- * them again in a different route. Passing the manifest makes that unspellable.
+ * Projection is the point: retyping `title` and `description` beside the
+ * manifest makes two copies with nothing comparing them. Passing the manifest
+ * makes that unspellable.
  *
  * Cards deliberately omit tool listings — that is what `tools/list` is for.
  */
@@ -220,10 +217,7 @@ export function serverCard(
 /**
  * The whole `/.well-known/mcp-registry-auth` handler.
  *
- * Three repos carried this route byte for byte — the same 404-when-unset guard,
- * the same three headers — differing only in the domain named in a comment. The
- * record was already shared; the handler around it was not, which is the half
- * that actually has behaviour to get wrong. `wellKnownHandler` mounts it.
+ * `wellKnownHandler` mounts it.
  *
  * `registryAuthRecord` stays pure — it is handed its key material and reads no
  * environment, so it can be reused anywhere. The handler around it is
@@ -278,9 +272,7 @@ export interface McpManifestConfig {
 
 /**
  * `/.well-known/mcp.json`: the third path an arriving agent probes, after the
- * agent card and the OpenAPI spec. All three origins wrote the same envelope,
- * and one had already dropped the tool titles the other two listed. The
- * protocol versions and the rate limit come from the transport that answers,
+ * agent card and the OpenAPI spec. The protocol versions and the rate limit come from the transport that answers,
  * so the manifest cannot advertise a version the server does not speak.
  */
 export function mcpManifest(config: McpManifestConfig): Record<string, unknown> {
@@ -342,8 +334,7 @@ export interface WellKnownDocs {
  *
  *   export const GET = wellKnownHandler({ agentCard: CARD, mcpManifest: MANIFEST, openapi: SPEC });
  *
- * Four repos carried five one-line route files each, twenty in all, and one
- * of them answered a path the others 404'd. A document the app does not pass
+ * A document the app does not pass
  * is a 404 here too, so an origin without an MCP server still serves its card.
  */
 export function wellKnownHandler(

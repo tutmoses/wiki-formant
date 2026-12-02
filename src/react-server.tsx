@@ -4,14 +4,12 @@
 // exported from it is a client component in the consumer's tree, whether or not
 // it uses a hook. The facet bar and the breadcrumb trail are pure functions of
 // their props — every control is a link and the URL is the only state — so
-// putting them there would have made three server-rendered rows into three
-// hydrated ones for nothing. Hence a second React subpath with no directive.
+// putting them there would make server-rendered rows into hydrated ones for
+// nothing. Hence a second React subpath with no directive.
 //
 // This is also why `wiki-formant/taxonomy` exports a rows model
-// (`FacetControlGroup`) rather than a component: the rows can cross the boundary
-// and, until this file existed, the markup could not. Both now live here, and
-// the rows model stays what it always was — the bar renders it, it does not
-// replace it.
+// (`FacetControlGroup`) rather than a component: the rows cross the boundary,
+// and the bar here renders them.
 //
 // Every link component arrives as a prop. This package has no `next` peer
 // dependency, so a rail or a facet row that reached for `next/link` would fall
@@ -40,8 +38,8 @@ import { formatDay } from './freshness.js';
 /**
  * The shape a router's link component has to satisfy here.
  *
- * Deliberately the intersection the three rails, three facet bars and the stats
- * page actually use, not a re-declaration of `AnchorHTMLAttributes`: a wider surface would
+ * Deliberately the intersection the rails, facet bars and the stats page
+ * actually use, not a re-declaration of `AnchorHTMLAttributes`: a wider surface would
  * let a consumer pass something `next/link` accepts and a bare `<a>` silently
  * drops. `next/link` satisfies this as it stands.
  */
@@ -67,8 +65,8 @@ export type WikiLinkComponent = ComponentType<WikiLinkProps>;
 /**
  * The default for anything that does not need client-side navigation.
  *
- * Exported because `block-views` renders links too and had declared the same
- * three lines; a default that exists twice is a default that can diverge.
+ * Exported because `block-views` renders links too; a default that exists
+ * twice is a default that can diverge.
  */
 export const Anchor: WikiLinkComponent = ({ prefetch: _, ...props }) => <a {...props} />;
 
@@ -231,8 +229,7 @@ export interface FacetSummaryProps {
 
 /**
  * How much of the section the reader is looking at, and the way back to all of
- * it. Two wikis printed the same sentence and one printed none; one had the
- * Clear link and another had the only filtered-empty state. This is all three.
+ * it: the count, a Clear link, and a filtered-empty state.
  */
 export function FacetSummary({ shown, total, name, clearHref, link: Link = Anchor }: FacetSummaryProps) {
   const clear = clearHref ? (
@@ -281,9 +278,8 @@ export interface RelatedPagesProps {
 }
 
 /**
- * The foot-of-article "see also". A labelled complementary landmark over a real
- * list, because the two copies this replaced split those between them: one had
- * the landmark and the list, the other neither.
+ * The foot-of-article "see also": a labelled complementary landmark over a real
+ * list.
  */
 export function RelatedPages({ pages, heading, href, link: Link = Anchor, cover, id = SEE_ALSO_ID }: RelatedPagesProps) {
   if (!pages.length) return null;
@@ -316,8 +312,7 @@ export function RelatedPages({ pages, heading, href, link: Link = Anchor, cover,
  * carry authored strings: page titles, display names, excerpts. An authored
  * `</script>` closes the tag and the rest parses as markup. Re-encoding every
  * `<` as its JSON escape closes that; every JSON parser decodes it back, so the
- * data a crawler reads is unchanged. One of the three wikis did this; the
- * other two, and this package's own breadcrumb trail, did not.
+ * data a crawler reads is unchanged.
  *
  * @internal
  */
@@ -414,10 +409,7 @@ export interface BreadcrumbsProps {
  *
  * THE TWO ARE EMITTED TOGETHER ON PURPOSE. A trail whose JSON-LD is written
  * somewhere else is a trail that will one day disagree with its own markup, and
- * Google penalises exactly that. Both wikis had proved the point before
- * adopting this: each rendered its crumbs in a component and built its
- * `BreadcrumbList` in a different file — a page module in one, a `*-ld.ts` in
- * the other — and one of them carried a comment noting the risk it was taking.
+ * Google penalises exactly that.
  *
  * Markup is a `<nav>` wrapping an `<ol>`: a breadcrumb trail is an ordered list
  * and assistive technology announces it as one. The separators are list items
@@ -543,10 +535,7 @@ const Arrow = ({ children }: { children: string }) => <span aria-hidden="true">{
 /**
  * "← Previous · Page 2 of 9 · Next →", for search results and for a carousel.
  *
- * Three sites wrote this line by hand, two of them for paged results (one with
- * links, one with buttons) and one for a snap row of points, and each stopped
- * at the ends differently: a disabled button, an empty span, a wrap. Here a
- * step at an end with nowhere to go stays in place, inert, so the count does
+ * A step at an end with nowhere to go stays in place, inert, so the count does
  * not jump sideways on the first and last page.
  */
 export function Pager({
@@ -649,9 +638,8 @@ export interface InfoboxAsideProps {
 }
 
 /**
- * The facts panel beside an article. Named, because two of the three asides
- * this replaced had no accessible name, and a complementary landmark without
- * one reads as "complementary" and nothing else.
+ * The facts panel beside an article. Named, because a complementary landmark
+ * without a name reads as "complementary" and nothing else.
  */
 export function InfoboxAside({ label, series, link: Link = Anchor, className, children }: InfoboxAsideProps) {
   return (
@@ -689,8 +677,7 @@ function externalLink(v: string): ReactNode {
 /**
  * A metadata value for reading: a date as its day, a URL (or a bare domain) as
  * an external link, and a `<br>`-separated list as lines. Rendered as React
- * nodes, never interpolated into markup: the string builders this replaced had
- * to re-escape a `"` that would otherwise close an href, and one did not.
+ * nodes, never interpolated into markup, so a `"` cannot close an href.
  */
 export function formatFactValue(value: string, type: string): ReactNode {
   if (type === 'date') {
@@ -833,7 +820,7 @@ export interface CiteProps {
   className?: string;
 }
 
-/** The citation for a page, one line: `Publisher. "Title." October 22, 2026. url`, as acuiq2 first wrote it. */
+/** The citation for a page, one line: `Publisher. "Title." October 22, 2026. url`. */
 const citation = ({ publisher, title, date, url }: Omit<CiteProps, 'className'>): string =>
   `${publisher}. "${title}." ${formatDay(date, { month: 'long' })}. ${url}`;
 
@@ -875,8 +862,7 @@ export interface ArticleMetaProps {
 
 /**
  * An article's one provenance line, under its body: who, Updated, the
- * version, the revisions, Verified, the licence and Cite, dot-separated. Four
- * sites had each written it, under three class names and two separators.
+ * version, the revisions, Verified, the licence and Cite, dot-separated.
  */
 export function ArticleMeta({ updated, updatedLabel, version, revisions, historyHref, verified, license, cite, children, link: Link = Anchor, className = 'article-meta' }: ArticleMetaProps) {
   const count = revisions !== undefined && revisions > 0 && `${revisions} revision${revisions === 1 ? '' : 's'}`;
@@ -1215,8 +1201,7 @@ export interface NotFoundProps {
 
 /**
  * What `not-found.tsx` draws: "Page not found" as the page's one heading, the
- * site's line on it, and the way on, an `EmptyState` in `.not-found`. Four
- * sites had written four 404s, each with its own title, wrapper and button.
+ * site's line on it, and the way on, an `EmptyState` in `.not-found`.
  */
 export function NotFound({ site, link, buttonClassName = 'btn-primary' }: NotFoundProps) {
   const Link = link ?? Anchor;
@@ -1236,7 +1221,7 @@ export function NotFound({ site, link, buttonClassName = 'btn-primary' }: NotFou
  * A category tree as rail links under `base`: each node a section, lit for the
  * pages beneath it, titled by its description, its children opening while the
  * reader is on its trail. A hidden node is left out with everything under it.
- * `glyph` draws a node's mark. Three rails had each walked their tree into links. Here rather than in
+ * `glyph` draws a node's mark. Here rather than in
  * `wiki-formant/react`, so a server layout can call it.
  */
 export function treeRailLinks<N extends WikiNode>(nodes: readonly N[], base = '', glyph?: (node: N) => ReactNode, parent = ''): RailLink[] {
@@ -1303,9 +1288,8 @@ export interface SiteFooterProps {
 
 /**
  * The foot of every page: the site's own matter, a row of links ending on the
- * X account, and a line naming the owner and the licence. Three sites had
- * written this by hand, one with a year that would have gone stale, one with
- * separators in the markup; `base.css` draws it on the `--ui-*` tokens.
+ * X account, and a line naming the owner and the licence. `base.css` draws it
+ * on the `--ui-*` tokens.
  */
 export function SiteFooter({
   site,

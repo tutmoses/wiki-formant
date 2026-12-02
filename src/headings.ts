@@ -10,9 +10,9 @@
 // Deduping, by contrast, is not a choice: two headings with the same text
 // otherwise mint the same id twice and every link to the second one lands on
 // the first, so this always dedupes. The unit is the DOCUMENT, not the call: a
-// block wiki calls the injector once per block, and all three consumers did
-// that with a fresh set each time, so a "Notes" in two blocks shipped two
-// `id="notes"`. One `used` set per page is what makes the dedupe hold.
+// block wiki calls the injector once per block, and a fresh set each time ships
+// a "Notes" in two blocks as two `id="notes"`. One `used` set per page is what
+// makes the dedupe hold.
 
 import { getAttr, stripTags } from './html.js';
 import { scrollTables } from './dom.js';
@@ -156,16 +156,14 @@ function headingOutline(html: string): Heading[] {
  * What is wrong with a page's heading outline.
  *
  * `noH1` and `multipleH1` are unambiguous. `skippedLevel` means a heading sits
- * more than one level below the one before it — an h2 followed by an h4, which
- * is what acuiq.com's home page shipped. `noSubheading` means the page has an
- * h1 and nothing under it at all, which is what radix.wiki's /contents shipped:
- * a category index whose section names were rendered as bare links, leaving a
- * document with no outline for a reader or a parser to move through.
+ * more than one level below the one before it — an h2 followed by an h4.
+ * `noSubheading` means the page has an h1 and nothing under it at all, such as
+ * a category index whose section names are bare links, leaving a document with
+ * no outline for a reader or a parser to move through.
  *
  * What none of these catch is a heading at the right level under the wrong
- * parent. radix.wiki's /ecosystem listed 140 projects as h3 beneath the single
- * h2 of an unrelated prose section; every level was legal and the nesting was a
- * lie. That one needs a person.
+ * parent, where every level is legal and the nesting is a lie. That one needs
+ * a person.
  */
 export type OutlineFault = 'noH1' | 'multipleH1' | 'skippedLevel' | 'noSubheading';
 
@@ -208,8 +206,7 @@ export function outlineIssues(html: string): OutlineIssue[] {
 /**
  * The pass every app runs over a content block's stored HTML before it renders:
  * heading ids, a scroll box round each table, and, given `links`, every anchor
- * tagged internal or external. Four apps wrote the same chain in three orders.
- * Pass one `used` set (and one `links.citedRefs`) across a page's blocks.
+ * tagged internal or external. Pass one `used` set (and one `links.citedRefs`) across a page's blocks.
  */
 export function articleHtml(html: string, { links, ...headings }: HeadingIdOptions & { links?: NormaliseLinkOptions } = {}): string {
   const out = scrollTables(injectHeadingIds(html, headings));

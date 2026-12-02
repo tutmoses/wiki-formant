@@ -249,9 +249,8 @@ function createMapEmbed({ resolveMapUrl }: MapEmbedOptions) {
 
 /**
  * Every player a pasted link becomes – a YouTube video, a post on X, a Google
- * or Apple map – and any other allowed iframe, as one list. Each app had
- * picked its embeds by hand, and one that left `TwitterEmbed` out kept a
- * pasted post as a bare link. `resolveMapUrl` follows a shortened map link,
+ * or Apple map – and any other allowed iframe, as one list, so no pasted post
+ * is left a bare link. `resolveMapUrl` follows a shortened map link,
  * through `/api/resolve-map` unless an app routes it another way.
  * `iframeHosts` is the list the app's sanitiser and `frame-src` take, where
  * it has one of its own: the editor then draws, and saves, every frame the
@@ -566,8 +565,7 @@ export function createTabs({
  * A decoration, not an attribute: the id is in the editor's DOM and never in
  * `getHTML()`, so stored HTML stays id-free and `injectHeadingIds` still mints
  * the published ids. Pass the same `slug` the wiki passes there. The dedupe is
- * `uniqueHeadingId`, the one `injectHeadingIds` uses; the copy this replaced
- * restated it, and would have drifted the first time either changed.
+ * `uniqueHeadingId`, the one `injectHeadingIds` uses, so the two cannot drift.
  */
 export function createHeadingIds({ slug = slugifyHeading }: { slug?: (text: string) => string } = {}) {
   return Extension.create({

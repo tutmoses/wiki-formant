@@ -104,14 +104,13 @@ export interface ColumnsViewProps<B extends { id: string }> {
 /**
  * A row of columns, each holding blocks the caller renders.
  *
- * Children are wrapped in a `Fragment`, not a `<div>`. One repo used a div and
- * it was a layout bug rather than a style: `.column-view` is the flow context
+ * Children are wrapped in a `Fragment`, not a `<div>`: `.column-view` is the flow context
  * its stylesheet spaces children in, and an extra element between them means
  * every gap rule inside a column silently matches nothing.
  *
- * Gap and alignment are data attributes that `wiki-formant/base.css` reads.
- * They were Tailwind utilities, which reached a page only if the site's
- * Tailwind scanned this package — and on one site `end` and `stretch` did not.
+ * Gap and alignment are data attributes that `wiki-formant/base.css` reads,
+ * not Tailwind utilities, which reach a page only if the site's Tailwind scans
+ * this package.
  */
 export function ColumnsView<B extends { id: string }>({
   columns,
@@ -188,9 +187,7 @@ export function LinkGridView({
 /**
  * A list of resolved page references — the body of a `recentPages` or
  * `pageList` block. A real list, with each age in a `<time>` carrying its ISO
- * date: the copies this replaced were bare `<div>` rows, one emitted a
- * `<time>` with no `dateTime`, and their empty states were three different
- * things (a sentence, a different sentence, nothing).
+ * date, and one empty state.
  *
  * `renderItem` replaces the row's inner markup for a wiki with its own row
  * component; the list, its semantics and the empty state stay here.
@@ -291,10 +288,9 @@ export function ReferencesView({
  * A row of measured figures.
  *
  * The column count is a class (`stat-grid-4`), never an inline
- * `gridTemplateColumns`. One repo did it inline, which put a layout decision
- * outside the stylesheet that owns every other one — invisible to the dead-class
- * check, unreachable from a media query, and so a four-up row that could not
- * become a two-up row on a phone.
+ * `gridTemplateColumns`: inline, it is a layout decision outside the
+ * stylesheet, invisible to the dead-class check and unreachable from a media
+ * query, so a four-up row could not become a two-up row on a phone.
  */
 export function StatsView({
   items,

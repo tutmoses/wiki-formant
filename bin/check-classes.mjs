@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 // bin/check-classes.mjs — fail on a className token that styles nothing.
 //
-// The design-system overhaul in c9ede60 deleted `.wrap`, `.link` and friends from
-// globals.css and left their call sites behind. A class that resolves to nothing
-// is silent: React renders it, the browser ignores it, and the page is subtly
-// wrong (a twelve-card pageList laid out `nowrap` and scrolled the whole document
-// sideways; `.hidden-mobile` never hid a column on a phone). Seven such tokens
-// were live across 28 sites before anyone counted them, so this counts them.
+// A class that resolves to nothing is silent: React renders it, the browser
+// ignores it, and the page is subtly wrong (a `.hidden-mobile` that never hides
+// a column on a phone). So this counts them.
 //
 // Method: every class selector the build emits — Tailwind's utilities and
 // globals.css's components alike — is the ground truth. Any bare token written in

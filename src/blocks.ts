@@ -2,9 +2,7 @@
 //
 // A wiki's block TYPE SET is its own and always will be: one has an on-chain
 // timeline, another an asset-price widget. What is not its own is the shape of
-// the markdown those blocks flatten to. Two wikis in this workspace had the
-// same seven case bodies, character for character, and the same container walk
-// underneath them — including the same `\n{3,}` collapse at the end.
+// the markdown those blocks flatten to.
 //
 // So the dispatch stays with the caller (a `switch` over its own union, where a
 // new block type is a compile error until it is handled) and the bodies come
@@ -33,8 +31,7 @@ import {
 
 /**
  * The languages a code block or code tab offers, and the one a new one opens
- * on. Two wikis carried this list character for character; a wiki with its own
- * passes it to `createCodeBlock` and its tab editor.
+ * on. A wiki with its own passes it to `createCodeBlock` and its tab editor.
  */
 export const CODE_LANGS = ['javascript', 'typescript', 'css', 'json', 'bash', 'python', 'rust', 'sql', 'html', 'xml', 'jsx', 'tsx', 'markdown', 'yaml', 'toml'] as const;
 export const DEFAULT_LANG = 'rust';
@@ -255,8 +252,7 @@ export function renderBlockTree<B>(blocks: readonly B[], opts: BlockTreeOptions<
  *
  * `renderBlockTree` only ever reads groups, so it takes `containers` alone.
  * A transform has to put the mapped blocks back where it found them, which is
- * the second half — and the half every hand-rolled copy of this walk wrote out
- * per block type, at six call sites across two repos.
+ * the second half.
  */
 export interface BlockTreeShape<B> {
   /** Nested groups in document order, or `null` for a leaf. */
@@ -277,11 +273,9 @@ const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
  * addresses it: `columns` holds `columns[i].blocks`, `infobox` holds `blocks`.
  * Every other type is a leaf.
  *
- * All three wikis store these two identically, and between them had written
- * this walk seven times — once per markdown twin, text export, revision diff,
- * resolver and checker. A walk that forgot a container shipped a code block
- * unhighlighted or dropped a link from the checker. The path-addressed form is
- * what `computeRevisionDiff` defaults to.
+ * Every wiki stores these two identically. A walk that forgets a container
+ * ships a code block unhighlighted or drops a link from the checker. The
+ * path-addressed form is what `computeRevisionDiff` defaults to.
  */
 export function coreBlockGroups<B extends { type: string }>(block: B): BlockGroup<B>[] | null {
   const b = block as Stored;
@@ -328,15 +322,8 @@ export function leafBlocks<B>(blocks: readonly B[], containers: (block: B) => B[
 /**
  * Every leaf in the tree, transformed, with the tree's shape preserved.
  *
- * The three-branch walk this replaces — columns to `columns[].blocks`, infobox
- * to `.blocks`, everything else atomic — was written by hand for heading
- * injection, syntax highlighting, server-side data resolution, feed rendering
- * and twice more besides. Each copy was correct and each had to be found again
- * whenever a container type was added.
- *
- * It recurses, so `map` only ever sees leaves, however deep. It used to stop
- * one level down and hand a nested container to `map` as if it were a leaf —
- * harmless while every validator here rejects nesting, and a hole the moment a
+ * It recurses, so `map` only ever sees leaves, however deep: a nested
+ * container handed to `map` as if it were a leaf is a hole the moment a
  * sanitising pass is the thing being mapped.
  */
 export function mapBlockTree<B>(
@@ -368,11 +355,8 @@ export async function mapBlockTreeAsync<B>(
 }
 
 /**
- * Whether any leaf satisfies `predicate`, containers included.
- *
- * The copy this replaces asked "does this page hold a code block?" to decide
- * whether to ship a highlighter, and answered by checking the top level only —
- * so a code block inside an infobox shipped unhighlighted.
+ * Whether any leaf satisfies `predicate`, containers included, so a code block
+ * inside an infobox still ships its highlighter.
  */
 export function someBlock<B>(
   blocks: readonly B[],
@@ -387,9 +371,8 @@ export function someBlock<B>(
 /**
  * Fenced blocks, one per tab, each under its label.
  *
- * `code` is source, so it goes in verbatim. This used to strip tags on the
- * belief that editors stored highlighted markup; none of the three wikis ever
- * did, and the strip turned `Vec<u8>` into `Vec` in every markdown twin. The
+ * `code` is source, so it goes in verbatim: stripping tags would turn
+ * `Vec<u8>` into `Vec`. The
  * fence outgrows any backtick run in the code, so a sample that itself
  * contains a fence cannot close this one early.
  */
@@ -454,7 +437,7 @@ function linkGridToMarkdown(
 // ---- events -----------------------------------------------------------------
 //
 // Pure, so a server render, a page's twin and the visitor's browser all split a
-// block the same way. miow had them first; every wiki here has the block now.
+// block the same way.
 
 /** A date as precisely as it is known: a year, a month or a day (`2026`, `2026-11`, `2026-11-12`). */
 export const EVENT_DATE = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
@@ -596,7 +579,7 @@ export function linkList(items: readonly LinkGridLink[]): string {
  * Structural on purpose. A repo's own switch narrows its block to one of these
  * cases and hands it over — `case 'stats': case 'linkGrid': … return
  * coreAtomicText(block)` — so the switch stays exhaustive over the repo's union
- * and the case bodies stop being written three times.
+ * and the case bodies are written once.
  */
 export type CoreAtomicBlock<P = ResolvedPageRef> =
   | { type: 'content'; text: string }
@@ -699,8 +682,7 @@ export interface CoreBlockDefaults {
 }
 
 /**
- * The new-block factories for the core types, which all three wikis had typed
- * out identically but for a few labels. Spread into a repo's own record beside
+ * The new-block factories for the core types. Spread into a repo's own record beside
  * its native types, so that record stays keyed by the repo's union:
  * `{ ...coreBlockDefaults({ stats }), daoTimeline: () => … }`.
  */

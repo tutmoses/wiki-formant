@@ -3,10 +3,9 @@
 //
 // Every wiki here stores raw editor HTML and renders it through
 // `dangerouslySetInnerHTML`, and `wiki-formant/block-views` renders three more
-// such fields itself. Only one of the three had a sanitiser. Another gated
-// writes on an $XRD balance, which is a price rather than a trust boundary, on
-// a site whose readers connect wallets. The renderer that trusts those fields
-// ships from here, so the guard does too.
+// such fields itself. A gate on who may write (an $XRD balance, say) is a price
+// rather than a trust boundary. The renderer that trusts those fields ships
+// from here, so the guard does too.
 //
 // Everything is an allowlist: unknown tags, unknown attributes (every on*
 // handler among them) and non-http(s) URLs are dropped, not escaped. Run it
@@ -236,7 +235,7 @@ const lines = (o: Record<string, unknown>, ...keys: string[]) =>
  * `mapBlockTree` pass — a repo whose own types render HTML cleans those itself.
  *
  * `codeTabs` passes through: its `code` is source text, which `CodeTabsView`
- * escapes. Cleaning it as HTML was a bug — every `<T>` in a signature went.
+ * escapes. Cleaning it as HTML would drop every `<T>` in a signature.
  */
 export function sanitizeCoreLeaf<B extends { type: string }>(block: B, clean: (html: string) => string): B {
   const b = block as unknown as Leaf;

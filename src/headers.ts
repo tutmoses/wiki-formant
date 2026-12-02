@@ -1,15 +1,10 @@
 // headers.ts — the response headers every origin sends, and the CSP they share.
 //
-// Four `next.config.ts` files carried the same six headers and four
-// hand-written policies, on the stated grounds that the config could not import
-// this package. It could not because no subpath had a `default` condition, and
-// Next resolves a config's imports the way `require` does; with one, Node 24
-// loads the ESM module there unchanged. So the headers live here now, and the
-// pairing the sanitiser's comment asked readers to keep by hand — `frame-src`
-// against `DEFAULT_IFRAME_HOSTS` — is one list read twice. While it was kept by
-// hand, one origin's policy dropped the bare `youtube.com` and
-// `youtube-nocookie.com` its sanitiser kept, so those embeds survived cleaning
-// and then rendered blank.
+// A `next.config.ts` can import this because every subpath has a `default`
+// condition: Next resolves a config's imports the way `require` does, and Node
+// 24 loads the ESM module there unchanged. `frame-src` and the sanitiser's
+// `DEFAULT_IFRAME_HOSTS` are one list read twice, so an embed the sanitiser
+// keeps is never one the policy then blocks.
 //
 // Zero imports, so a config pays for nothing it does not use. `withWikiDefaults`
 // is here for the same reason: next.config.ts is its only caller.
@@ -59,8 +54,8 @@ const BASE_CSP: Readonly<Partial<Record<CspDirective, readonly string[]>>> = {
   'frame-ancestors': ["'none'"],
   'form-action': ["'self'"],
   // Next's hydration scripts are inline. A nonce removes this, and a nonce
-  // makes every page it covers render per request — caper takes it on its
-  // dynamic routes only.
+  // makes every page it covers render per request, so an origin that wants one
+  // takes it on its dynamic routes only.
   'script-src': ["'self'", "'unsafe-inline'"],
   'style-src': ["'self'", "'unsafe-inline'"],
   'font-src': ["'self'", 'data:'],
@@ -128,14 +123,14 @@ type WikiRewrites = unknown[] | { beforeFiles?: unknown[]; afterFiles?: unknown[
 const OPENAPI_REWRITE = { source: '/openapi.json', destination: '/.well-known/openapi.json' };
 
 /**
- * An app's Next config with the settings every app here wrote out the same way:
+ * An app's Next config with the settings every app here shares:
  *
  * - `distDir` from `STUDIO_DIST_DIR`, set only by radix-studio's renders, which
  *   boot a second dev server beside the running one, and Next allows one per
  *   distDir.
  * - `turbopackFileSystemCacheForBuild: false`. Next 16.3 turns Turbopack's
- *   build cache on and Vercel restores it from the last deployment; caper
- *   shipped a stylesheet two commits stale that way in October 2026.
+ *   build cache on and Vercel restores it from the last deployment, which can
+ *   ship a stale stylesheet.
  * - AVIF before WebP from the image optimiser.
  * - `securityHeaders` on every route, with `csp` enforced in production only:
  *   Next's dev runtime is inline and `eval`. An origin that sets its policy

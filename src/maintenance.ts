@@ -3,21 +3,18 @@
 //
 // A wiki-sweep routine keeps its memory between runs (the rotation cursor,
 // source watermarks, backlog, feedback and run history) in one wiki page's
-// `metadata.state`, and that page shows a capped rendering of it. radix-wiki
-// and caper each had the script, with the same caps and rules and a different
-// table. The rules are here; the table is the bin's arguments.
+// `metadata.state`, and that page shows a capped rendering of it. The rules are
+// here; the table is the bin's arguments.
 //
 // Every write compacts first. `backlog` holds only open and flagged work
 // items, since a run diary entry belongs in `runHistory`, which it duplicates,
-// and the append-only lists are capped. Uncapped, radix-wiki's log page reached
-// 384 KB of content and 710 KB of state, and a revision per run made it over
-// half of its revisions table. Two kinds of entry are pinned against the caps
+// and the append-only lists are capped, since an uncapped log page grows
+// without bound. Two kinds of entry are pinned against the caps
 // because a run cannot recreate them: a backlog item flagged for a human, and a
 // watermark that banks a verdict on a whole class of site (a bot wall, a 403),
 // which is what lets an audit spend no probes on its flag list. Flags have a
-// cap of their own, the page's backlog window: pinned without one, they grew to
-// 48 on radix-wiki's log and held most of the backlog's sixty slots, and a flag
-// that no longer fits on the page is one no human reads.
+// cap of their own, the page's backlog window: a flag that no longer fits on
+// the page is one no human reads.
 //
 // No subpath exports this: the bins import it from dist.
 

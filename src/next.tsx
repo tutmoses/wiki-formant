@@ -1,9 +1,8 @@
 'use client';
 
 // next.tsx — the parts of `wiki-formant/react` bound to Next's router, so a
-// layout passes a rail its data and nothing else. Every site had written the
-// same wrapper to hand `Rail` its `next/link` and `usePathname()`; a Server
-// Component cannot pass either, so each wrapper was a client module of its own.
+// layout passes a rail its data and nothing else. A Server Component cannot
+// hand `Rail` its `next/link` and `usePathname()`, so this client module does.
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';

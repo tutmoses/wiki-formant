@@ -1,8 +1,7 @@
 // hours.ts — a place's opening hours: how they read, a week to a few rows, and
 // whether it is open at a given moment by its own clock. Pure, so a server
 // render, a page's twin, its structured data and the visitor's browser all
-// read them the same way. miow had them first; every app here has the
-// `locations` block now.
+// read them the same way.
 
 import { toMapEmbedUrl } from './maps.js';
 

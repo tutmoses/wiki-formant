@@ -7,7 +7,7 @@
 /**
  * Whether the rail should be open, given what is known.
  *
- * The whole of both bug fixes lives in these three lines, so it is a named
+ * Both of the rail's guards (see `react.tsx`) live in these three lines, so it is a named
  * function rather than a condition buried in an effect:
  *
  *   - a choice the reader has made outranks everything, forever;

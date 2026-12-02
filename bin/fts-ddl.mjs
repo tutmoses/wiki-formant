@@ -3,8 +3,7 @@
 // GIN index, from the same expression `wiki-formant/search` queries.
 //
 // Run from the app's root, where `pg` is installed and `.env` holds the
-// database URL. Two wikis carried this script with nothing between them but
-// the table name.
+// database URL. The table is the only argument.
 //
 //   npx fts-ddl pages
 //   npx fts-ddl wiki_pages
@@ -27,7 +26,7 @@
 //      error is the expected outcome, not a problem to fix.
 //
 // Connection: DIRECT_URL (the session pooler on 5432) when set, else
-// DATABASE_URL moved from 6543 to 5432. Both run DDL; the session port is the
+// DATABASE_URL with its port 6543 swapped for 5432. Both run DDL; the session port is the
 // one that never hangs on a long statement.
 import { searchTsvDdl } from '../dist/search.js';
 import { connect } from './_cli.mjs';

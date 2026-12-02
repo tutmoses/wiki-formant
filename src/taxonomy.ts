@@ -78,12 +78,10 @@ export interface MetadataRow extends MetadataKeyDefinition {
 /**
  * One pressable control on a browsing axis, with its destination already built.
  *
- * The three wikis each rendered the same taxonomy output their own way and had
- * already begun to disagree about what the row CONTAINS rather than how it
- * looks: one shipped no A–Z index at all, one had no way back to the unfiltered
- * set, and two marked an active chip with `aria-pressed` on an `<a>` — which is
- * not a toggle button and does not take that attribute. The decisions are here;
- * the markup stays theirs.
+ * What a row CONTAINS is decided here — an A–Z index, a way back to the
+ * unfiltered set, and an active chip marked without `aria-pressed`, since an
+ * `<a>` is not a toggle button and does not take that attribute. The markup
+ * stays the app's.
  */
 export interface Control {
   /** The value this control selects. Empty on the reset control. */
@@ -210,7 +208,7 @@ export interface Taxonomy {
   /**
    * The A–Z row, reset control first, or `[]` for a set that still fits on a
    * screen. Folds in the `needsAlphaIndex` threshold so a consumer cannot show
-   * an index it did not need or, as one did, omit one it did.
+   * an index it did not need or omit one it did.
    */
   alphaControls: <T extends FacetablePage>(
     tagPath: string,
@@ -400,9 +398,8 @@ export function createTaxonomy(config: TaxonomyConfig): Taxonomy {
 
     /**
      * Siblings ranked by how many facet values they share with the page — a
-     * real relatedness signal. The behaviour this replaces (`pages.slice(0, 5)`
-     * under a *See also* heading) showed every page in a 141-page category the
-     * same five links. Ties keep the incoming order, so the tail degrades to
+     * real relatedness signal, where the first five would show every page in a
+     * large category the same five links. Ties keep the incoming order, so the tail degrades to
      * the category's own sort rather than to nothing.
      *
      * The shared facet comes back as `{key, value}` rather than a label so the

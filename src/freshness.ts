@@ -59,9 +59,8 @@ export interface FreshnessOptions {
 }
 
 /**
- * The sentence the notice carries. Both Radix wikis shipped this string
- * identically, down to the ISO date and the closing request; what to re-check
- * against is the one part that differs between wikis.
+ * The sentence the notice carries. What to re-check against is the one part
+ * that differs between wikis.
  *
  * @internal
  */
@@ -75,8 +74,7 @@ function freshnessNotice(page: FreshnessInput, against = 'current sources'): str
 /**
  * A synthetic `outdated` banner block for a stale page, or null when it is
  * fresh — the shape every wiki's `banner` type already stores, so it drops
- * into the tree the renderer walks. Two wikis carried this function
- * identically. `nowMs` comes from a server component: reading the clock
+ * into the tree the renderer walks. `nowMs` comes from a server component: reading the clock
  * during a client render would let a page near the boundary be stale on the
  * server and fresh in the browser.
  */
@@ -136,10 +134,8 @@ const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} a
  * How long before `now` a moment was. `now` is the render's time, passed in:
  * a server render that read the clock would hydrate against a later one and
  * the text would disagree. A moment after `now` (clock skew) reads as now.
- *
- * Three copies of this had drifted into three bugs between them: `0y` for a
- * moment 360–364 days old, where twelve 30-day months fell through to a floor
- * of zero years, and `1 months ago`.
+ * A moment 360–364 days old reads as a year, never `0y`, and one month is
+ * `1 month ago`.
  */
 export function relativeTime(then: When, now: number, options: RelativeTimeOptions = {}): string {
   const { style = 'compact', absoluteAfterDays } = options;
@@ -148,7 +144,7 @@ export function relativeTime(then: When, now: number, options: RelativeTimeOptio
   if (absoluteAfterDays !== undefined && day >= absoluteAfterDays) return formatDay(then);
 
   // Nearest, not floor: 60 days is two months to a reader, and flooring by the
-  // mean month length made it one.
+  // mean month length makes it one.
   const months = Math.max(1, Math.round(day / 30.4375));
   const years = Math.max(1, Math.round(day / 365.25));
 

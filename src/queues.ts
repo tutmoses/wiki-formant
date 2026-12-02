@@ -9,8 +9,7 @@
 // These are those predicates gathered into lists, derived on every read, so
 // fixing a page takes it off the list with no ticket to close.
 //
-// radix-wiki wrote it over its own Prisma rows; caper, acuiq2 and miow's wikis
-// had none. What differs is how a page is addressed and which facts its
+// What differs per wiki is how a page is addressed and which facts its
 // category requires, so those are the arguments.
 
 import { freshnessAge, isStale, DEFAULT_MAX_AGE_DAYS } from './freshness.js';

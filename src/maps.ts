@@ -1,9 +1,7 @@
 // maps.ts — turn a map URL a human pasted into one an <iframe> will accept.
 //
-// Both wikis carried the parsing byte-for-byte apart from one `export`
-// keyword. It is pure string work over Google and Apple Maps URL shapes. The
-// shortener hop at the bottom is the one part that makes a request, and the
-// part the two copies did NOT agree on.
+// Pure string work over Google and Apple Maps URL shapes. The shortener hop at
+// the bottom is the one part that makes a request.
 
 import type { Editor } from '@tiptap/core';
 
@@ -91,18 +89,16 @@ export function toMapEmbedUrl(url: string): string | null {
 // ---- shortened links ---------------------------------------------------------
 //
 // A `maps.app.goo.gl` link only resolves through a redirect, which the editor
-// cannot read cross-origin, so each wiki runs a route that follows it. One of
-// the two copies matched its host as a SUBSTRING — `https://evil.example/?goo.gl`
-// passed — then followed every redirect with no timeout and no login: an
-// anonymous fetcher for any URL. The other followed one hop, between exact
-// host lists, with a timeout, for signed-in members only. That one is below.
+// cannot read cross-origin, so each wiki runs a route that follows it. It
+// follows one hop, between exact host lists, with a timeout, for signed-in
+// members only: anything looser is an anonymous fetcher for any URL.
 
 const SHORTLINK_HOSTS = new Set(['goo.gl', 'maps.app.goo.gl']);
 /**
  * Where a resolved shortlink may land: Google Maps on a Google country domain
  * (google.com, maps.google.com, www.google.co.uk, www.google.com.au). An
- * anchored list, because the suffix match it replaced, `google\.[a-z.]+`,
- * admitted google.evil.com.
+ * anchored list, because a suffix match, `google\.[a-z.]+`, admits
+ * google.evil.com.
  */
 const RESOLVED_HOST = /^(?:www\.|maps\.)?google\.(?:com|com?\.[a-z]{2}|[a-z]{2})$/;
 

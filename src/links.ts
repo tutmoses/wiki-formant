@@ -4,16 +4,11 @@
 // draw the line between *internal* links (relative paths, in-page anchors, and
 // absolute links back to its own host) and *external* ones: externals open in a
 // new tab with a safe rel, internals navigate in place, and CSS keys off the
-// same distinction to tint one and badge the other.
+// same distinction to tint one and badge the other. It also wires `#ref-n`
+// citations to `id="cite-n"`.
 //
-// Both wikis had written this out — caper's `normaliseLinks`, radix-wiki's
-// anchor branch in `processHtml` — down to identical `getAttr` and `removeAttr`
-// helpers and the same `#ref-n` -> `id="cite-n"` citation wiring. caper's file
-// said "ported from radix-wiki" at the top, which is the drift admitting itself.
-//
-// What they drifted on: only radix-wiki synthesised a label for an anchor with
-// no visible text. That is an accessibility fix, not a preference, so it is the
-// default here and caper gains it by adopting this module.
+// An anchor with no visible text gets a synthesised label by default: that is
+// an accessibility fix, not a preference.
 
 
 import { getAttr, removeAttr, stripTags } from './html.js';

@@ -3,8 +3,7 @@
 // app's schema folder, or check that the copies there have not drifted.
 //
 // `wiki-formant/analytics`, `wiki-formant/passkey` and `wiki-formant/store` own their SQL and name
-// their tables as written, so the models are the package's. Three apps carried
-// them byte for byte, and the package kept a fourth copy as a comment.
+// their tables as written, so the models are the package's.
 //
 // Prisma reads a schema split across the .prisma files of one folder. The app
 // points prisma.config.ts at the folder (`schema: 'prisma/schema'`), keeps its

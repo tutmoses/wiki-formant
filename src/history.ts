@@ -5,10 +5,8 @@
 // the same walk, turned into what a reviewer is shown. It needs a text diff, so
 // it needs `fast-diff`; hence its own subpath.
 //
-// radix-wiki had it first and shipped both HTML bodies of every modified block
-// to the browser to diff there: 887 KB of payload for a 13-revision page whose
-// drawn diffs came to 25 KB. The other two wikis showed a revision's message
-// and nothing of what it changed.
+// The diff is drawn on the server: shipping both HTML bodies of every modified
+// block to diff in the browser costs about 35 times the drawn diff's size.
 
 import fastDiff from 'fast-diff';
 import { diffBlocks, extractBlocks, type BlockChange, type BlockGroup, type DiffBlock } from './revisions.js';

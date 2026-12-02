@@ -1,11 +1,8 @@
 // save.ts – where an editor's save stands, and the one rule that moves it.
 //
-// Each wiki editor kept its own union for this and its own reading of the
-// answer, and they drifted: one reloaded on a 409 that named no reason, one
-// let a failure outlast the next edit, one cleared a busy flag only on
-// success. Here the phases are one union, every move between them is one pure
-// function, and a 409 is read from the reason its body names (`conflictOf`),
-// never from the client's state or the message's words.
+// The phases are one union, every move between them is one pure function, and
+// a 409 is read from the reason its body names (`conflictOf`), never from the
+// client's state or the message's words.
 //
 // No imports and no 'use client': an editor, a server action and an MCP write
 // tool all read the same answer the same way.

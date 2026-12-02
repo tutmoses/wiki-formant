@@ -207,8 +207,8 @@ export function PasskeyButton({ endpoint, invite, className, errorClassName }: P
 
 /**
  * Ends the session at `endpoint` (`gate.signOut` as DELETE) and reloads the
- * page. A sign-out the server did not take says so: reloaded, it showed the
- * stats again with no word of why.
+ * page. A sign-out the server did not take says so, rather than reloading onto
+ * the stats with no word of why.
  */
 export function PasskeySignOut({ endpoint, className, errorClassName }: { endpoint: string; className?: string; errorClassName?: string }) {
   const [attempt, setAttempt] = useState<Attempt>(IDLE);

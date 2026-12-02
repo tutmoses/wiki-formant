@@ -3,11 +3,7 @@
 // block-editor.tsx — the block list an author edits, and the fields of the core
 // block types.
 //
-// Three wikis had written this, 500 to 700 lines each, and the copies had
-// drifted the way copies do: one dropped a stored code language that was not
-// in its list, one let a typed count run past the row cap, one named every
-// remove button "Remove", one never highlighted the block being edited. The
-// behaviour lives here once, and so does the chrome every editor wears: a
+// The behaviour lives here once, and so does the chrome every editor wears: a
 // block's toolbar and the add menu, drawn by base.css. The fields' look does
 // not: each wiki draws its inputs and toggles with its own design system, so
 // those arrive as a KIT — class names, icons, and three optional components —

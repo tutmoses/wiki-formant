@@ -5,12 +5,11 @@
 // radix-wiki a `Session` row behind a seven-day cookie, caper a stateless token
 // it slides forward on every visit, with a twelve-hour one for agents. What
 // they share is everything up to the token, plus the token's own arithmetic,
-// and that is all this holds. Where the two copies differed it takes the
-// stricter: a challenge is consumed by one conditional delete, so two requests
-// racing with one signature cannot both pass; expired challenges are purged as
-// new ones are made; only an account proof signs in, which both apps already
-// enforced; a secret under 32 characters refuses to start, since HS256 is only
-// as strong as its secret; and verification pins HS256.
+// and that is all this holds: a challenge is consumed by one conditional
+// delete, so two requests racing with one signature cannot both pass; expired
+// challenges are purged as new ones are made; only an account proof signs in;
+// a secret under 32 characters refuses to start, since HS256 is only as strong
+// as its secret; and verification pins HS256.
 //
 // The challenge table is a port, not an import: a Prisma client is generated
 // per app, and both apps' `prisma.challenge` already satisfies it. `jose` and

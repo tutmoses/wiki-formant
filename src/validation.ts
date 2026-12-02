@@ -1,8 +1,8 @@
 // validation.ts — the block-tree checks that are the same wiki to wiki.
 //
-// Both wikis validate a block tree before it reaches the database, and both had
-// written the same walk: an id-and-type gate, a container branch for
-// columns/infobox, and a switch over leaf types. Only the switch is a project's
+// A block tree is validated before it reaches the database by one walk: an
+// id-and-type gate, a container branch for columns/infobox, and a switch over
+// leaf types. Only the switch is a project's
 // own — its type set is. So the walk and the two fiddly nested validators live
 // here, and the switch is passed in.
 //
@@ -197,7 +197,7 @@ export interface CoreAtomicValidatorOptions {
  * core, so the repo's own cases still decide its native types.
  *
  * `recentPages.limit` must be a whole number within the cap and `pageIds` no
- * longer than it — caper's rule, which the other two lacked — and a `list`'s
+ * longer than it, and a `list`'s
  * `count` and `pages` the same. A scope field (`tagPath`, `section`, `under`)
  * is a string when present, and `pageId` checks a list's picked keys too.
  */
@@ -268,10 +268,8 @@ export interface BlockIssue {
  * keeps its own type parameter, so this stays free of any repo's types while
  * the call site still gets a real type guard.
  *
- * `blockIssues` is the same walk reporting WHERE. Every write path here
- * answered a bad tree with "invalid block structure" and nothing else, which
- * leaves an agent writing through MCP to guess, and one repo's seed guard had
- * to walk the tree a second time just to name the offending link.
+ * `blockIssues` is the same walk reporting WHERE: "invalid block structure"
+ * and nothing else leaves an agent writing through MCP to guess.
  */
 function createBlockValidator(opts: BlockValidatorOptions) {
   const { isKnownType, isAtomicType, validateAtomic } = opts;
@@ -393,9 +391,7 @@ export interface BlockModelOptions<B extends { id: string; type: string }> {
 /**
  * Everything a wiki derives from its block set: the shape every tree walk
  * takes, the types, a new block, a copy with fresh ids, and the validator
- * with its issues. Three wikis had assembled these from the same seven
- * primitives, each a hundred lines; a fourth kind of block now costs a default
- * and a check.
+ * with its issues. A new kind of block costs a default and a check.
  */
 export function defineBlocks<B extends { id: string; type: string }>(opts: BlockModelOptions<B>) {
   const { defaults, checks = {}, pageId, maxRows } = opts;

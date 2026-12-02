@@ -1,12 +1,9 @@
 // a2a.ts — the A2A calls an agent card invites, answered on the MCP endpoint.
 //
 // Every card here names the MCP endpoint as its `url` with `preferredTransport:
-// JSONRPC`, which to an A2A client means "send `message/send` here". The
-// endpoint answered -32601, so the card promised an interface the server then
-// refused: A2A clients and the registries that probe for them sent about 140
-// such calls per origin in a fortnight (October 2026) and got nothing back.
-// Now a message is answered with the site's own search, and the task methods
-// say plainly that no task exists, since every answer is a direct message.
+// JSONRPC`, which to an A2A client means "send `message/send` here". So a
+// message is answered with the site's own search, and the task methods say
+// plainly that no task exists, since every answer is a direct message.
 //
 // Both revisions in the field are spoken: v0.3 (`message/send`, a Message with
 // `kind`) and v1.0 (`SendMessage`, a `{ message }` with proto-JSON enums).

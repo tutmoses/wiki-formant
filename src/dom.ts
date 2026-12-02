@@ -5,11 +5,8 @@
 // they already had. Keeping it out of the `'use client'` file also means a
 // consumer can call it from anywhere it has an element.
 //
-// Both routines were duplicated. `addCopyButton` was BYTE-IDENTICAL in the two
-// BlockRenderers, down to the SVG path data. The Twitter embed was worse: one
-// wiki had extracted it to a module, the other wrote the origin allow-list and
-// the embed URL out at three separate call sites — a duplicated origin check is
-// the kind that goes stale quietly.
+// The Twitter embed's origin allow-list lives here once: a duplicated origin
+// check is the kind that goes stale quietly.
 
 // ---- copy buttons -----------------------------------------------------------
 
@@ -29,11 +26,9 @@ export interface CopyButtonOptions {
 /**
  * Give every `<pre>` under `root` a copy button, once.
  *
- * Idempotent by inspection rather than by selector: both wikis called this
- * through `pre:not(:has(.code-copy-btn))`, which puts the guard at the call
- * site — where it can be, and was, retyped. Checking inside means a caller
- * that passes a plain `pre` selector still cannot double up, and it drops the
- * `:has()` dependency along the way.
+ * Idempotent by inspection rather than by selector, so a caller that passes a
+ * plain `pre` selector still cannot double up, with no `:has()` guard to retype
+ * at each call site.
  *
  * Returns the number of buttons added, so a caller can skip work when zero.
  */
@@ -369,9 +364,8 @@ const SCROLL_BOX = '<div class="table-scroll">';
  * `base.css` lets scroll sideways.
  *
  * A table box ignores `overflow`, and a stored table is as wide as its longest
- * unbreakable token, an address or a URL, however narrow its column. radix-wiki
- * gave it a scroll box only on phones, keyed to the viewport; at 1024px its
- * column was 425px and a 1,068px ledger ran under the sticky infobox beside it.
+ * unbreakable token, an address or a URL, however narrow its column, so a box
+ * keyed to the viewport is not enough: a narrow column on a wide screen needs one too.
  * Unlike `sortTables` this runs on the string, before render: an effect would
  * run after the table had already been laid out too wide.
  *

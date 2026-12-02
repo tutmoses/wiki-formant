@@ -260,7 +260,6 @@ export interface StatsGateProps {
  * A stats page's door: `children` and a sign-out button for a signed-in
  * reader, else a line saying what the passkey prompt will do and the button
  * that does it. With an invite it saves a passkey; otherwise it signs in.
- * Three apps wrote this branch and its sentences.
  */
 export async function StatsGate({ gate, session, invite, host, endpoint = '/api/passkey', children, classNames: c = {} }: StatsGateProps) {
   if (!invite && (await gate.signedIn(session))) {

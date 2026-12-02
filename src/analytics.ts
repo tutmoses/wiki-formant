@@ -1,6 +1,6 @@
 // analytics.ts – page views and events, counted in the site's own Postgres.
 //
-// It replaces a hosted analytics service. A page reports its own view to the
+// No hosted analytics service is involved. A page reports its own view to the
 // site's own address (`startBeacon` in `dom.ts`, `<Beacon>` in `react.tsx`), a
 // route hands the beacon to `collect`, and server code records events with
 // `recordEvent`. `digest` reads it all back as one JSON object, and the
@@ -323,7 +323,7 @@ async function collect(request: Request, { sql, defer, site, rateLimit: limit = 
   if (key === null) return done;
 
   // The recorders normalise what they are given, so they get the path as sent:
-  // decoded twice, `/100%25-off` was dropped and `/what%3Fnow` cut to `/what`.
+  // decoded twice, `/100%25-off` is dropped and `/what%3Fnow` cut to `/what`.
   defer(() =>
     typeof body.name === 'string' && body.name
       ? recordEvent(sql, { name: body.name, props: beaconProps(body.props), url: raw, headers, site: key })
@@ -856,9 +856,8 @@ export interface Tracker<E extends string = never> {
 }
 
 /**
- * Everything an app's `track.ts` had written around the functions above: the
- * production gate, the deferral and the three named events. Four apps carried
- * it, two with a search signature of their own.
+ * What an app's `track.ts` wraps around the functions above: the production
+ * gate, the deferral and the three named events.
  *
  * The tracker holds `sql`, so the module that builds it imports the app's
  * database client. A proxy must keep reaching it through a dynamic import

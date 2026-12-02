@@ -4,11 +4,6 @@
 // is fitted) and the satori traps. Each site owns its colours, its fonts and,
 // if it wants one, its own artwork.
 //
-// Two wikis had written the same card, seeded gradient and translucent circles
-// under a bottom-aligned title, and a third had settled for a static one. What
-// they shared was the frame; what differed was the palette and the art, so
-// those are arguments.
-//
 // satori is not a browser, and three of its rules shape this file:
 //   - every element with more than one child needs `display: flex`;
 //   - a style key set to `undefined` throws mid-render rather than being
@@ -19,9 +14,7 @@
 //
 // A page's banner is its card. The generated field exists so a page with no
 // banner still unfurls with something; it never stands in for a banner the
-// page has. radix.wiki drew Atomic Composability on its banner and the homepage
-// on bubbles beside a banner it had, because the homepage's metadata never
-// passed it; caper drew bubbles under every banner. `bannerField` is the first
+// page has. `bannerField` is the first
 // half of `bannerField(...) ?? generated`, which is how every route picks.
 
 import type { ReactElement, ReactNode } from 'react';

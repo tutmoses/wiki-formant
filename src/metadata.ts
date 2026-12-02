@@ -6,18 +6,13 @@
 // only when no `twitter` object was inherited — so under a layout that sets its
 // own card, a page that sets openGraph and forgets twitter shows the layout's
 // generic card, and a page that restates `alternates` for its twin clobbers its
-// canonical. Two
-// wikis wrote a helper around exactly that and covered different halves: one
-// had the twin and no siteName, the other the siteName and no twin. The third
-// wrote each page's metadata by hand.
+// canonical. So every field comes from one input, every time.
 //
 // Plain objects in the shape Next's `Metadata` wants, so no `next` import.
 //
 // The schema.org nodes live here too, because they state the same facts to a
-// different reader. Three wikis built their Article and CollectionPage nodes
-// by hand and each dropped something the others kept: two shipped articles
-// with no image while their og:image named a card, one listed citations, one
-// collection page had no ItemList at all.
+// different reader: an article always carries an image, and a collection page
+// its ItemList.
 
 import { decodeEntities } from './markdown.js';
 import { plainText } from './text.js';
@@ -269,9 +264,7 @@ export const TITLE_BUDGET = 60;
  *
  * Between the budget and this limit a title loses its tail, which is often the
  * site name and no loss at all. Past it, the words carrying what the page is
- * about are going too: the radix.wiki ideas board spent its first sixteen
- * characters on a working group and reached 93, and the symptom pages on
- * acuiq.com reached 88 before naming the symptom. That is the line worth
+ * about are going too. That is the line worth
  * failing a build over; the band below it is worth reporting and no more.
  *
  * @internal
@@ -330,9 +323,7 @@ const DESCRIPTION_LIMIT = 160;
  * sentences where they fill at least half of it, else cut at a word and marked
  * with an ellipsis. Never longer than `limit`.
  *
- * Each of the four sites had its own: one clamped at 150 mid-word, one sliced
- * at 160 with no mark, one fitted sentences, and one kept whatever sentences
- * fitted however few. Pass a page's own excerpt where it has one and its
+ * Pass a page's own excerpt where it has one and its
  * opening (`openingText`) where it does not: `describe(excerpt || openingText(blocks))`.
  */
 export function describe(text: string | null | undefined, limit = DESCRIPTION_LIMIT): string {
@@ -355,9 +346,7 @@ export function describe(text: string | null | undefined, limit = DESCRIPTION_LI
 
 /**
  * `pageMetadata` bound to a site's name, locale and handle, the three fields
- * Next drops from every page that sets its own card. Two wikis wrapped it to
- * restate them; the third passed them by hand at six call sites and forgot the
- * locale at all of them.
+ * Next drops from every page that sets its own card.
  */
 export function sitePageMetadata(site: { siteName: string; locale?: string; handle?: string; card?: string }) {
   const { card: base, ...rest } = site;
@@ -392,8 +381,7 @@ export interface RootMetadataOptions {
  * The inherited card carries no title, description or URL. Next fills a missing
  * `og:title` and `og:description` from the page's own, and the Twitter card from
  * the Open Graph one, so a page that sets no card still describes itself; a URL
- * here would tell every such page's unfurler it was the homepage. Three sites
- * wrote this object three ways, and two of them set that URL.
+ * here would tell every such page's unfurler it was the homepage.
  *
  * The site is its own author, creator and publisher. Search Console and Bing
  * verify the origin from `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION`
@@ -453,8 +441,8 @@ const CARD_HEAD = ['title', 'eyebrow', 'description'];
  * The address of a card route drawing `fields`, e.g. `cardUrl(`${SITE_URL}/og`, { title })`.
  * Empty fields are left out, and the order is fixed (title, eyebrow,
  * description, any site key, banner) whatever order the caller wrote, so one
- * card has one URL and the CDN and X cache it once. Three wikis each built this
- * query string by hand; the route that reads it is each site's own.
+ * card has one URL and the CDN and X cache it once. The route that reads it is
+ * each site's own.
  */
 export function cardUrl(base: string, fields: CardFields): string {
   const keys = [...CARD_HEAD, ...Object.keys(fields).filter(k => !CARD_HEAD.includes(k) && k !== 'banner'), 'banner'];
@@ -497,10 +485,8 @@ export interface SiteGraphOptions {
  * rendered once in the root layout.
  *
  * Each node carries an `@id`, and `siteRefs` hands out the same ids for every
- * page's `publisher` and `isPartOf`. The three wikis built these three ways —
- * separate nodes, a graph, inline copies — and the inline copies were where
- * they disagreed: one site wrote its publisher four times and one of the four
- * had a different URL.
+ * page's `publisher` and `isPartOf`, so no page restates a node and gets it
+ * wrong.
  */
 export function siteGraphLd(o: SiteGraphOptions): LdNode {
   const url = o.url.replace(/\/$/, '');

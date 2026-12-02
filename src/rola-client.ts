@@ -2,10 +2,9 @@
 // loaded on first use so a reader who never connects downloads none of it,
 // asked for an account with a proof of the server's challenge.
 //
-// radix-wiki and caper had each wired the toolkit by hand, the same five steps
-// in the same order: build it, hand it the challenge, ask for accounts with a
-// proof, and read the first account's proof out of a fresh answer without ever
-// throwing back into the toolkit, whose request would then never settle. What a
+// The steps run in order: build it, hand it the challenge, ask for accounts
+// with a proof, and read the first account's proof out of a fresh answer without
+// ever throwing back into the toolkit, whose request would then never settle. What a
 // site does with the proof, and how it mirrors the wallet's state, stays its.
 // `@radixdlt/radix-dapp-toolkit` is an optional peer, needed only here.
 

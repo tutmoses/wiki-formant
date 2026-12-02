@@ -1,6 +1,5 @@
 // bin/_cli.mjs – what the bins share: reading a flag, and a client on the app's
-// database. Five bins had each written the `.env` fallback and the `pg.Client`
-// setup, and four the flag reader.
+// database.
 
 const argv = process.argv.slice(2);
 

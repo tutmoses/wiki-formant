@@ -1,11 +1,8 @@
 // wiki-tools.ts – the read half of a wiki's MCP server, over its store and tree.
 //
-// radix-wiki wrote these seven tools first; caper copied them, kept the names
-// and defaults, and added a batch read, a `path` on every row, a size and a miss
-// that names the nearest pages. Both then ran them over Prisma queries of their
-// own beside the store. miow had none, so a wiki it hosted answered no agent.
-// One set now, the union of the two, over `wiki-formant/store`: every wiki that
-// lists a page here lists it the way its HTML route does, hidden paths included.
+// Seven tools, with a batch read, a `path` on every row, a size and a miss that
+// names the nearest pages, over `wiki-formant/store`: every wiki that lists a
+// page here lists it the way its HTML route does, hidden paths included.
 //
 // What is the app's: where a page lives (`url`), how blocks read as text,
 // what a row adds (`metadata`), and how its corpus reads when it sets its own

@@ -126,9 +126,8 @@ export type ToolSchema = {
   required?: string[];
   /**
    * At least one of these must be present. `required` cannot say "query or
-   * popular", so a tool needing that checked it in its handler and the caller
-   * only learned at execution time — the one class of argument mistake this
-   * module was otherwise catching before dispatch.
+   * popular", and a check in the handler tells the caller only at execution
+   * time rather than before dispatch.
    */
   requireOneOf?: string[];
 };
@@ -189,9 +188,7 @@ export interface McpTool {
  * A tool as every surface advertises it — `tools/list`, the agent card and
  * `/.well-known/mcp.json`. The handler and the A2A skill stay behind.
  *
- * One projection because the two copies drifted: the manifest's had no
- * `outputSchema`, so a descriptor said a tool answers with prose while
- * `tools/list` said it answers with `structuredContent`.
+ * One projection, so a descriptor and `tools/list` agree on `outputSchema`.
  *
  * The title goes out twice, top level and in `annotations`: clients and the
  * Claude connectors directory that read only `annotations.title` otherwise
@@ -257,7 +254,7 @@ export interface McpServerConfig {
    * The tool an A2A `message/send` is answered with, and the argument its text
    * fills: usually the search tool and its query. Without it a message is
    * answered with `instructions` and the tool names, which is still an answer
-   * where -32601 was a refusal of the interface the agent card names.
+   * where -32601 would refuse the interface the agent card names.
    */
   answer?: { tool: string; argument: string };
   /** Appended to the GET refusal so a browser that lands here learns where to go. */
@@ -278,13 +275,10 @@ export interface McpServerConfig {
   /**
    * Per-IP budget for this endpoint.
    *
-   * Declared rather than wired: the four routes in this workspace each spelled
-   * out the same verdict → refuse → answer → attach-headroom dance through
-   * three differently-named local helpers, two of them taking an async detour
-   * through the framework's `headers()` to reach a `Request` that was already
-   * in hand. A surface that states a budget owes the same four things every
-   * time, so stating the budget is now the whole of it — and the headroom
-   * header cannot be the part a new surface forgets.
+   * Declared rather than wired: a surface that states a budget owes the same
+   * four things every time (verdict, refuse, answer, attach headroom), so
+   * stating the budget is the whole of it — and the headroom header cannot be
+   * the part a new surface forgets.
    *
    * Enforced before the body is parsed, deliberately: an unparsed body must not
    * cost a query.
@@ -299,8 +293,7 @@ export interface McpServerConfig {
    * Envelope-level middleware: it may withhold entries before dispatch and
    * merge its own responses back in afterwards. A payment gate has to sit here
    * rather than in a handler, because the demand *replaces* the call and the
-   * receipt rides on the envelope. Without this hook one surface had rebuilt
-   * the whole of `mcpResponse` by hand to wrap it.
+   * receipt rides on the envelope.
    */
   gate?: (body: unknown) => Promise<EnvelopeGate>;
 }
@@ -355,9 +348,8 @@ export interface ArgAdjustment {
  *
  * Defaults belong in the tool's description, where a model reads them; what a
  * result should echo is only the case where the server overrode what the
- * caller actually asked for, so `adjustments` stays signal. The three servers
- * here had one of these, one inline `clamp`, and one server coercing per tool,
- * where `Math.min(Number(limit) || 12, 50)` let a negative limit through.
+ * caller actually asked for, so `adjustments` stays signal. A negative limit
+ * is clamped too, which `Math.min(Number(limit) || 12, 50)` lets through.
  */
 export function readArgs(raw: Record<string, unknown>) {
   const adjustments: ArgAdjustment[] = [];
@@ -533,8 +525,7 @@ const rpcError = (id: RpcId, code: number, message: string, data?: object) => ({
 
 /**
  * A tool result envelope. Exported for an envelope gate, which builds the same
- * shape when it withholds a call: acuiq2's x402 gate had grown two more copies
- * of it doing so.
+ * shape when it withholds a call.
  */
 const toolText = (
   id: RpcRequest['id'],
@@ -604,7 +595,7 @@ function validateArgs(tool: McpTool, args: Record<string, unknown>): string | nu
       }
     } else if (!spec.type) {
       // No one type (a `oneOf` of shapes, as a zod union emits) is the tool's own
-      // to check, as with array items: compared to undefined, every call was refused.
+      // to check, as with array items: compared to undefined, every call would be refused.
     } else if (actual !== spec.type) {
       problems.push(
         `Parameter "${key}" must be a ${spec.type}; received ${actual} (${JSON.stringify(value)}).`,
@@ -979,7 +970,7 @@ export async function mcpResponse(
   }
 
   // A batch pays for each call it carries: charged as one POST, a full batch
-  // rode on every token and the stated budget was a fraction of the real one.
+  // would ride on every token and the stated budget be a fraction of the real one.
   // One over the cap is refused whole downstream, and its POST has paid for that.
   if (Array.isArray(body) && body.length > 1 && body.length <= (config.maxBatch ?? DEFAULT_MAX_BATCH)) {
     headroom = spend(body.length - 1);
@@ -1126,7 +1117,7 @@ function headerMismatch(
 
 /**
  * A modern result: `resultType` on every one, cache hints on the cacheable ones,
- * and serverInfo in `_meta` now that no handshake carries it. Applied after the
+ * and serverInfo in `_meta`, since no handshake carries it. Applied after the
  * gate, so an answer a gate builds in place of a call is shaped the same way.
  */
 function modernResult(response: object, method: string, config: McpServerConfig): object {

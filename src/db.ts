@@ -1,7 +1,6 @@
 // db.ts — the pool settings every app here hands to `pg`, and the config its prisma.config.ts hands the Prisma CLI.
 //
-// Four Prisma client modules carried the same block, comment and all. It is a
-// value, not a client: the app still owns `new pg.Pool(...)`, the adapter and
+// It is a value, not a client: the app still owns `new pg.Pool(...)`, the adapter and
 // the globalThis cache, so this imports nothing.
 
 /** The options `new pg.Pool()` takes, for the fields set here. */
@@ -37,8 +36,7 @@ export function pgPoolConfig(url: string | undefined): PgPoolConfig {
 
 /**
  * What every app's prisma.config.ts hands `defineConfig`, from the folder the
- * file sits in: `defineConfig(prismaConfig(import.meta.dirname))`. Four apps
- * carried the file, three of them byte for byte.
+ * file sits in: `defineConfig(prismaConfig(import.meta.dirname))`.
  *
  * Read only by the Prisma CLI, never by the app, so the URL prefers DIRECT_URL:
  * every CLI operation that connects (migrate deploy, migrate diff, studio) needs a

@@ -3,9 +3,7 @@
 // Both wikis generate SVG from a title: a page banner, a fallback icon. The
 // mark has to be identical on the server and in the browser and on the next
 // render forever, so `Math.random` is not available to them and these two are
-// what they use instead. Both had written the same pair, and the comment in one
-// of them recorded that its two guards had been ported from the other — which
-// is a copy documenting itself as a copy.
+// what they use instead.
 
 /** djb2-ish, 32-bit, non-negative. Stable across processes and runtimes. */
 export function hashStr(s: string): number {

@@ -1,15 +1,9 @@
 // feed.ts — an RSS 2.0 channel, assembled.
 //
-// Three repos, four feeds, and the same 47 of 64 significant lines in each —
-// including, verbatim in two of them, the four-line comment explaining why the
-// apostrophe uses a numeric reference rather than `&apos;`. That comment
-// travelling by copy-paste is what made this worth lifting.
-//
-// The union, because each copy had something the others lacked: one had
-// `content:encoded`, `<enclosure>`, `<category>` and a word-boundary clamp; two
-// had a `lastBuildDate` derived from the newest item, where the third stamped
-// `new Date()` on every request — a validator that changes when nothing has,
-// which is the same waste the ETag helpers exist to avoid.
+// Items carry `content:encoded`, `<enclosure>` and `<category>`, and the
+// channel's `lastBuildDate` is the newest item's, never `new Date()`: a
+// validator that changes when nothing has is the same waste the ETag helpers
+// exist to avoid.
 //
 // What stays with the caller is the channel's identity and the block walk that
 // turns a page into HTML. Every project owns its own type set.

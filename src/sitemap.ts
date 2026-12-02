@@ -1,8 +1,6 @@
 // sitemap.ts — the rows a wiki's tree contributes to its sitemap.
 //
-// All three wikis list their sections beside their pages, and each dated them
-// its own way: one by the newest page beneath, one the same but derived from
-// where the pages sit, and one not at all. A section's listing changes when a
+// A wiki lists its sections beside its pages. A section's listing changes when a
 // page under it does, so the newest page beneath is its honest date; a section
 // with no page under it carries none rather than a fictional one.
 //

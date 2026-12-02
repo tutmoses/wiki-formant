@@ -1,5 +1,4 @@
-// rate-limit.ts — the token bucket every agent surface in the workspace was
-// carrying its own copy of.
+// rate-limit.ts — the token bucket every agent surface shares.
 //
 // In-memory, so it survives across requests within one serverless instance and
 // resets on a cold start. That is the right bar for the anonymous read surfaces
@@ -170,9 +169,7 @@ export function retryMessage(retryAfterSec: number): string {
  * The 429 a plain JSON route owes a caller over budget.
  *
  * Web-standard `Response`, so it returns unchanged from a Next route handler.
- * The three surfaces here each kept their own near-identical `limitRoute`; the
- * bucket had been lifted but the refusal it produces had not, so the wording,
- * the `Retry-After` and the cacheability were three separate decisions. An MCP
+ * The wording, the `Retry-After` and the cacheability are decided once. An MCP
  * endpoint wants `mcpRateLimited` from `wiki-formant/mcp` instead — that one
  * has to be a JSON-RPC envelope.
  */

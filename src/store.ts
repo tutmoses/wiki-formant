@@ -1,13 +1,6 @@
 // store.ts – a wiki's pages and revisions, over the app's own connection.
 //
-// Three wikis each kept their own copy of this layer, on three schemas that had
-// drifted apart: `pages(tag_path, slug)` with cuid ids, `wiki_pages(caper_id,
-// tag_path, slug)` with int ids and no version, `WikiPage(section, slug)` with
-// no author. Each copy wrote its page and its revision its own way, and two of
-// them read the page, diffed it, and wrote it back with nothing to stop a
-// second editor's save landing in between and being overwritten.
-//
-// The tables are now the package's (`prisma/wiki.prisma`, copied by the
+// The tables are the package's (`prisma/wiki.prisma`, copied by the
 // `prisma-models` bin), so the SQL is too. The app supplies one `Sql` function
 // and, in a multi-tenant app, the site the store reads and writes. Caching
 // stays with the caller, because each framework spells it differently.

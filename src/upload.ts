@@ -1,10 +1,5 @@
 // upload.ts — the route an editor's image upload posts to.
 //
-// radix-wiki and caper had each written it, and their limits had drifted apart:
-// one took 25 MB with no cap on decoded pixels and trusted the client's
-// Content-Type, the other 4 MB, 40 megapixels and the file's own leading bytes.
-// This is the second, with the first one's re-encode as an option.
-//
 // - **The bytes say what the file is.** The Content-Type and the name are the
 //   caller's to choose, and trusting them stores arbitrary bytes under an image
 //   URL, served with a spoofed type. SVG is not accepted: it is markup.

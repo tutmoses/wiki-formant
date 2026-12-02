@@ -4,9 +4,8 @@
 # pre-push hook, so the push is refused here before CI can fail on it.
 #
 # The comparison is against the commit npm's current version was BUILT from
-# (its gitHead), not against the push's base. Versions are often published from
-# a laptop before the commit is pushed; diffing the push range then flagged
-# 0.26.1 and 0.27.0 as unshipped when npm held exactly that src.
+# (its gitHead), not against the push's base: a version published from a
+# laptop before its commit is pushed would otherwise read as unshipped.
 set -eu
 
 NAME="$(jq -r .name package.json)"

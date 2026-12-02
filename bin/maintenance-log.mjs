@@ -3,10 +3,9 @@
 //
 // The routine's memory between runs lives in one wiki page's metadata.state,
 // and the page shows it, re-rendered and capped on every write (the rules are
-// `src/maintenance.ts`). radix-wiki and caper each carried this script with the
-// same rules against a different table; the tables are now the package's own
-// (`prisma/wiki.prisma`). Run it from the app's root, where `pg` is installed
-// and `.env` holds DATABASE_URL.
+// `src/maintenance.ts`), in the package's own tables (`prisma/wiki.prisma`).
+// Run it from the app's root, where `pg` is installed and `.env` holds
+// DATABASE_URL.
 //
 //   npx maintenance-log read                    # print the state as JSON
 //   npx maintenance-log write '<json>'          # replace it (or `write -` from stdin)
@@ -23,8 +22,8 @@
 //
 // `write` takes the whole new state: read, change, write back. A revision is
 // written at most once a day, and on every `compact`; other writes edit the
-// page in place, because a full copy per run is what made radix-wiki's log
-// over half its revisions table. `write` refuses a state whose totalRuns is
+// page in place, because a full copy per run grows a log into most of its
+// revisions table. `write` refuses a state whose totalRuns is
 // below the stored one: that state was read before another run wrote.
 // `backlog-add` is how another routine files an item. It records what it filed
 // in `state.filed`, and a `write` whose state was read before the filing merges

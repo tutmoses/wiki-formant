@@ -4,8 +4,8 @@
 // (`wiki-formant/freshness`) stops calling them outdated. A page that needed an
 // edit gets its revision instead; this is for one that did not.
 //
-// radix-wiki and caper each carried this script against their own table. Run
-// it from the app's root, where `pg` is installed and `.env` holds DATABASE_URL.
+// Run it from the app's root, where `pg` is installed and `.env` holds
+// DATABASE_URL.
 //
 //   npx mark-verified <tagPath> <slug>          one page ('' is a category hub)
 //   npx mark-verified --all <tagPath>           every page at or under a tag path

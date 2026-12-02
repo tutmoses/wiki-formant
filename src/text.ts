@@ -1,8 +1,7 @@
 // text.ts — a block tree as plain prose, for LLM and MCP exports.
 //
 // The markdown twin in `blocks.ts` is for a reader; this is for a model reading
-// the page as evidence. Both wikis had the same `stripHtml`, the same six
-// banner labels and the same four leaf bodies, character for character.
+// the page as evidence.
 //
 // As in `blocks.ts`, the dispatch stays with the caller — a `switch` over its
 // own block union, where a new type is a compile error until it is handled —
@@ -50,8 +49,7 @@ const HEADINGS = /<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/gi;
  * How a page opens: the first top-level `content` block that has prose once
  * its headings are out, as plain text. Wiki pages open with an infobox far more
  * often than not, so the first characters of the whole page are a flattened
- * metadata table, which is what two wikis' descriptions said until both
- * switched to this rule. `''` when no block has prose; a wiki with other
+ * metadata table. `''` when no block has prose; a wiki with other
  * prose-bearing types falls back to its own extractor.
  */
 export function openingText(blocks: unknown): string {
@@ -97,9 +95,7 @@ export const BANNER_MESSAGES: Record<BannerVariant, string> = {
  * The banner variants as an editor's option list, in the order a writer meets
  * them: the two that describe a gap first, then the three that describe a flaw.
  *
- * Derived from `BANNER_LABELS` rather than restated. Both editors had typed the
- * same six `{ value, label }` pairs out by hand, which made four places in the
- * workspace holding the same strings — and an editor whose dropdown disagrees
+ * Derived from `BANNER_LABELS` rather than restated: an editor whose dropdown disagrees
  * with the renderer's label is a page whose banner changes wording when you
  * open it for editing.
  */
@@ -138,9 +134,7 @@ export function statsToText(items: readonly StatItem[]): string {
  * Each group's heading over its links, hrefs in parentheses the way
  * `stripHtml` keeps them.
  *
- * Two of the three wikis extracted nothing from a link grid, or from stats or
- * page lists, so a hub page read to an agent as far emptier than it is. The
- * third had its own three bodies. These are those bodies.
+ * Read out so a hub page does not read to an agent as far emptier than it is.
  *
  * @internal
  */
@@ -194,9 +188,8 @@ function collectText(node: unknown, out: string[] = []): string[] {
 /**
  * The passage that matched `query`, not the opening of the page.
  *
- * Wiki pages open with an infobox far more often than not — 243 of 269 on caper
- * when this was measured — so an opening-line snippet hands nine search rows in
- * ten a flattened metadata table, whatever the query was. Falls back to the
+ * Wiki pages open with an infobox far more often than not, so an opening-line
+ * snippet hands nine search rows in ten a flattened metadata table, whatever the query was. Falls back to the
  * opening when the term appears only in the title, which is a real case rather
  * than a failure: title-only hits are how the top tiers match.
  */

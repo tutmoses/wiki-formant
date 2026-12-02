@@ -66,10 +66,8 @@ const DEFAULTS = { timeoutMs: 12_000, slowTimeoutMs: 40_000 };
 /**
  * TLS-verification failures are NOT death.
  *
- * A Let's Encrypt certificate on a DAO's own consultation platform — cited 20
- * times across 7 pages — expired at 13:47 UTC, and every one of those citations
- * started reading as `status: 0, "fetch failed"`, indistinguishable from a
- * vanished host. Behind the interstitial the site answered 200. undici buries
+ * An expired certificate reads as `status: 0, "fetch failed"`, indistinguishable
+ * from a vanished host, though behind the interstitial the site answers 200. undici buries
  * the reason in `err.cause`, so it is surfaced and labelled: a run that cannot
  * tell an expired cert from a dead domain will eventually strip good citations
  * over a lapsed renewal.
@@ -141,10 +139,9 @@ const hostQueues = new Map<string, Promise<unknown>>();
 /**
  * Run `fn` with at most one request in flight against this hostname.
  *
- * ECONNREFUSED looks deterministic and is not. A delayed retry was tried first
- * and made things worse — 269 to 277 broken, the refusals unchanged and 8 fresh
- * timeouts on hosts that had been fine — because the problem is not timing, it
- * is how many sockets one host is asked for at once. The global pool still runs
+ * ECONNREFUSED looks deterministic and is not. A delayed retry makes it worse,
+ * because the problem is not timing, it is how many sockets one host is asked
+ * for at once. The global pool still runs
  * wide across DIFFERENT hosts; any single host is probed one request at a time,
  * exactly as a hand re-probe does it.
  */
@@ -167,9 +164,8 @@ export function perHost<T>(url: string, fn: () => Promise<T>): Promise<T> {
 
 /**
  * A browser's request headers. A scholarly publisher or a standards body 403s
- * Node's own user agent whatever the page's health; acuiq2's sweep, which
- * checks PubMed and journal citations, sent these and saw a fraction of the
- * false deaths.
+ * Node's own user agent whatever the page's health; a browser's headers see a
+ * fraction of the false deaths.
  */
 const BROWSER = {
   'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
@@ -234,8 +230,7 @@ const YOUTUBE_EMBED = /^https?:\/\/(?:www\.)?(?:youtube-nocookie\.com|youtube\.c
 /**
  * The same video cited as a LINK rather than an iframe. `youtu.be/<id>` 303s and
  * `youtube.com/watch?v=<id>` 200s for deleted and private videos alike, so an
- * anchor carrying a dead video is invisible to a status check — 55 of them went
- * unprobed corpus-wide until one sweep resolved them and found 7 unwatchable.
+ * anchor carrying a dead video is invisible to a status check.
  */
 const YOUTUBE_WATCH =
   /^https?:\/\/(?:(?:www\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/;
@@ -349,12 +344,11 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 /**
  * Every link in a block tree, from every core type that carries one.
  *
- * The two checkers that walked this had each fixed a bug the other still had.
- * One read reference URLs, which live in `items[].url` and never in an anchor;
- * the other missed every citation. The other decoded `&amp;` before probing —
- * a stored href is an attribute, and probing it raw turns query-sensitive APIs
- * into false failures — and stopped a bare `/` collapsing to `''`, the
- * homepage reported broken. Neither read link-grid hrefs. This does all four.
+ * Reference URLs live in `items[].url`, never in an anchor, and link-grid
+ * hrefs are read too. `&amp;` is decoded before probing — a stored href is an
+ * attribute, and probing it raw turns query-sensitive APIs into false
+ * failures — and a bare `/` stays `/` rather than collapsing to `''`, which
+ * would report the homepage broken.
  */
 export function collectBlockLinks<B extends { type: string }>(
   blocks: readonly B[],
@@ -464,8 +458,8 @@ const push = (map: Map<string, string[]>, key: string, value: string): void => {
 /**
  * Every link on every page, probed once each, with the pages that carry it.
  * Metadata strings that name a site count as external links: a wiki's facts
- * panel cites its sources there, sometimes as a bare domain. Two checkers had each written this walk; what
- * they still do themselves is decide the live paths, the probe and the report.
+ * panel cites its sources there, sometimes as a bare domain. What a checker
+ * still does itself is decide the live paths, the probe and the report.
  */
 export async function auditLinks<B extends { type: string }>(pages: readonly AuditPage[], opts: AuditOptions<B>): Promise<LinkAudit> {
   const { livePaths, probe = probeExternal, internal = () => true, concurrency = 12, containers = coreBlockShape<B>().containers } = opts;

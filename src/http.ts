@@ -127,10 +127,7 @@ export function textHeaders(
  *
  * Pass `etag`. The twin is the single most recrawled URL a page has, and a
  * response with no validator is a full render on every pass forever — the same
- * arithmetic that justifies the corpus ETag, applied per page. Three wikis
- * shipped twins with neither validator and only 304'd where a proxy happened to
- * synthesise one; that is why it is spelled out here rather than left optional
- * in spirit.
+ * arithmetic that justifies the corpus ETag, applied per page.
  */
 export function markdownHeaders(
   lastModified?: string | null,
@@ -153,9 +150,9 @@ export function markdownHeaders(
  *
  * A route handler is held at Vercel's CDN by its `s-maxage` alone: the tags
  * `revalidateTag` purges are a page's, and nothing names this response among
- * them. So a twin, llms.txt or a search index outlived every save by its edge
- * window, and an agent that read a page back after writing it saw the old
- * words — four origins shipped that, each with ISR pages that were fresh. A
+ * them. So a twin, llms.txt or a search index outlives every save by its edge
+ * window, and an agent that reads a page back after writing it sees the old
+ * words. A
  * response carrying `Vercel-Cache-Tag` is purged with the tag, so pass the
  * tags the save path already revalidates. `freshAfterWriteChecks` holds a
  * deployment to it.
@@ -169,9 +166,8 @@ export function cacheTagHeaders(tags: string | readonly string[]): Record<string
  * markdown: `?format=text`, or an Accept naming text/markdown or text/plain.
  * The `.md` suffix is the caller's to add — it lives in the path, not here.
  *
- * Both branches of such a route must send `VARY_ACCEPT`. Two wikis answered
- * one URL in two formats under `public, s-maxage` with no Vary, so a shared
- * cache could hand the markdown to the next JSON client, or the reverse.
+ * Both branches of such a route must send `VARY_ACCEPT`: without it, a shared
+ * cache can hand the markdown to the next JSON client, or the reverse.
  */
 export function wantsMarkdown(request: { url: string; headers: { get(name: string): string | null | undefined } }): boolean {
   return new URL(request.url).searchParams.get('format') === 'text' || accepts(request, 'text/markdown', 'text/plain');
@@ -192,12 +188,12 @@ export const VARY_ACCEPT = { Vary: 'Accept' } as const;
 
 /**
  * Headers for a JSON descriptor — an agent card, an OpenAPI document, a
- * registry manifest. These are the documents a client refetches most and the
- * ones that had no validator at all: served as `Cache-Control: public` with no
+ * registry manifest. These are the documents a client refetches most: served
+ * as `Cache-Control: public` with no
  * `max-age`, a caller falls back to heuristic freshness and can never
  * revalidate, so a corrected card takes an unbounded time to reach anyone.
  * Every one is public and read by browser agents too, so each allows any
- * origin; six of the nine routes passed that by hand and three did not.
+ * origin.
  *
  * @internal
  */
@@ -219,9 +215,8 @@ function descriptorHeaders(
  * A JSON descriptor served with a validator, answering a conditional GET.
  *
  * The body is its own ETag source, so the tag moves exactly when the document
- * does and never otherwise. Every descriptor route in this workspace was a
- * hand-rolled `NextResponse.json` with a Cache-Control and no validator at all,
- * which is why a corrected agent card took an unbounded time to reach anyone.
+ * does and never otherwise. With no validator, a corrected agent card takes an
+ * unbounded time to reach anyone.
  */
 export function descriptorResponse(
   request: Request,
@@ -238,11 +233,8 @@ export function descriptorResponse(
  * Strip URLs and collapse whitespace so an excerpt stays one readable line.
  *
  * A markdown link whose text is kept and whose target is not leaves the target
- * behind in parentheses, and only the absolute form was being removed: an
- * excerpt opening "[Decentralized science (DeSci)](/wiki/desci/what-is-desci)
- * runs into…" reached a meta description as "Decentralized science (DeSci)
- * (/wiki/desci/what-is-desci) runs into…". Root-relative targets and bare
- * anchors go the same way as absolute ones. The leading character is what
+ * behind in parentheses, so root-relative targets and bare anchors go the same
+ * way as absolute ones. The leading character is what
  * separates a target from ordinary parenthetical prose, so "(DeSci)" survives.
  */
 export function cleanSnippet(text: string, max = 160): string {
@@ -282,10 +274,8 @@ export interface CorpusValidators {
  * The validators for an aggregate: the ETag seeded from `seed` (the depth or
  * scope, then the row count) with the newest stamp appended, and that stamp as
  * Last-Modified. A corpus with no rows, or stamps all null, dates from the
- * epoch, so an empty corpus still revalidates rather than throwing.
- *
- * Every wiki here wrote this after its `aggregate` call: newest of the `_max`
- * columns, `?? new Date(0)`, then the same two lines.
+ * epoch, so an empty corpus still revalidates rather than throwing. Call it
+ * after an `aggregate`, with its `_max` columns as `stamps`.
  */
 export function corpusValidatorsFrom(
   seed: ReadonlyArray<string | number | null | undefined>,
@@ -334,12 +324,9 @@ export function json(data: unknown, init?: number | ResponseInit): Response {
 /**
  * The error answers every route handler gives, as `{ error, ...extra }`.
  *
- * One repo had these, one had a second convention with a third copy inside a
- * single route, and two answered with whatever `Response.json` call was nearest
- * — so the same mistake came back as `Unauthorized`, `Not authorized.` or a
- * bare status depending on which origin an agent asked. `extra` carries what a
- * surface adds to the body (a machine-readable `code`, a hint) without a fourth
- * shape.
+ * One shape, so the same mistake reads the same whichever origin an agent
+ * asked. `extra` carries what a surface adds to the body (a machine-readable
+ * `code`, a hint) without a second shape.
  */
 export const errors = {
   badRequest: (message: string, extra?: Record<string, unknown>) => json({ error: message, ...extra }, 400),

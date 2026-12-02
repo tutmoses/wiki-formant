@@ -3,8 +3,7 @@
 // No account, no password, no email. Whoever holds a passkey saved for the
 // site is in. Every passkey, the first among them, is saved from an invite
 // link, which the `passkey-invite` bin prints from a machine holding the
-// database URL. A fresh deployment once saved the first passkey from whoever
-// opened the page, so a stranger who got there before the owner held the door.
+// database URL, so a stranger who reaches a fresh deployment first gets nothing.
 //
 // A passkey is bound to the host it was saved on. One saved on localhost does
 // not open the deployed site, and one saved on the site does not open localhost.

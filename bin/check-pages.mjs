@@ -2,18 +2,10 @@
 // bin/check-pages.mjs — what a crawler reads on a rendered page, checked over a
 // whole site instead of one URL at a time.
 //
-// Four defects were found by hand across the three wikis in one September 2026
-// sweep, and each had been live for months because nothing looked at a rendered
-// page as a document. radix.wiki/contents shipped an h1 and no other heading at
-// all, its category names drawn as bare links. acuiq.com's home page went h1,
-// h2, h4, skipping a level. Twenty-seven radix.wiki titles ran past the point a
-// result truncates them, twenty-six of which no audit had counted because the
-// crawl that found the first one reached a quarter of the site. caper.network
-// served every wiki article with no site name in its title, and one route with
-// the title "Wiki" and nothing else.
-//
-// None of these are visible in source review, and all four are one regex over
-// rendered HTML. The rules themselves live in the package next to the things
+// It looks at a rendered page as a document: an h1 with no other heading, a
+// skipped heading level, a title past the point a result truncates it, a title
+// with no site name. None of these are visible in source review, and each is
+// one regex over rendered HTML. The rules themselves live in the package next to the things
 // they are about — `outlineIssues` beside the heading injector, `TITLE_BUDGET`
 // beside `pageMetadata` — so an app can apply them at render time too. This
 // only crawls, and reports.
@@ -28,9 +20,8 @@
 // which is the right default, since an unlisted route is one nobody asked a
 // crawler to read.
 //
-// Once per site it also checks the icon. miow.me changed its icon in October
-// 2026 and every address of it 404'd at /favicon.ico, the one place a client
-// that never reads the page's <link rel="icon"> looks; so /favicon.ico must
+// Once per site it also checks the icon: /favicon.ico is the one place a
+// client that never reads the page's <link rel="icon"> looks, so it must
 // answer an image, and the same image the home page declares.
 import { outlineIssues } from '../dist/headings.js';
 import { readSitemap } from '../dist/indexnow.js';

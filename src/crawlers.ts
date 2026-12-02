@@ -82,8 +82,8 @@ export interface RobotsGroup {
 }
 
 /**
- * The agent surface an S10 origin serves, allowed in every group. All three
- * `robots.ts` files listed these by hand, and a path missing from one list is
+ * The agent surface an S10 origin serves, allowed in every group. A path
+ * missing from one group is
  * an endpoint the origin advertises and then closes to the callers it named.
  *
  * @internal
@@ -120,8 +120,7 @@ const SEARCH_ENGINES: readonly string[] = ['Googlebot', 'Bingbot'];
  * The search-engine groups exist because `*` keeps the machine surface open to
  * an agent the origin has never heard of, which is right for an agent and wrong
  * for Google: a `.md` twin or its JSON is a page it already has in another
- * format. Two origins wrote that group by hand and the third never did, so
- * Google crawled its twins.
+ * format.
  */
 export function crawlerRules(opts: {
   allow: string | string[];
@@ -172,8 +171,8 @@ const BROWSER = /^Mozilla\/(?!.*compatible;)/;
  *
  * `load` is a dynamic import of the module that records it, because that
  * module pulls in a database client, and a static import would load it for
- * every request the proxy sees, bots or not. Three proxies wrote these lines.
- * Returns whether the request was counted.
+ * every request the proxy sees, bots or not. Returns whether the request was
+ * counted.
  */
 export function trackAiBot(
   request: { url: string; headers: HeaderReader },

@@ -1,8 +1,7 @@
 // pagination.ts — one offset-pagination shape, everywhere.
 //
-// Forked three ways once: a re-typed clamp that dropped `totalPages`, and an
-// offset redone by hand in raw SQL. The response shape is the contract a client
-// codes against, so reshaping it per repo is a breaking change nobody declared.
+// The response shape is the contract a client codes against, so reshaping it
+// per repo is a breaking change nobody declared.
 
 export interface Pagination {
   page: number;
@@ -57,9 +56,7 @@ export function paginatedResponse<T>(
  * shape from a spec. A tool result is read by a model, which has no spec and
  * will simply stop at twenty rows unless the envelope says otherwise — so this
  * one states `totalPages`, whether there is more, and the exact number to pass
- * back. Two wikis returning the same rows disagreed on precisely that: one
- * carried the three fields, the other returned `total/page/pageSize` and left
- * every agent to infer the rest.
+ * back.
  */
 export function listEnvelope<T>(
   pages: T[],

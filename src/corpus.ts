@@ -2,12 +2,9 @@
 //
 // A file export can afford to be 3 MB: a fetch streams to disk under an ETag.
 // A tool result lands in a context window, so the MCP twin of that export needs
-// a preflight, a character budget and a page-aligned resume. Two wikis wrote
-// that loop and called the second a copy of the first "field for field". It was
-// not: the fields had different names, one reported `truncated: false` after
-// clipping the last page — while its own prompt told agents to page until
-// `truncated` was false — and the other sized its preflight on page bodies but
-// sliced on whole sections, so the preflight undercounted what it would send.
+// a preflight, a character budget and a page-aligned resume. The preflight is
+// sized on the same whole sections the slice sends, and `truncated` is true
+// whenever a page was clipped, since agents page until it is false.
 //
 // The corpus itself — which rows, in what order, how a page becomes a section —
 // stays with each wiki. This is the arithmetic over the sections it hands in.

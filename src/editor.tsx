@@ -16,8 +16,8 @@
 //      clicking Save blurs the editor before the click lands, so without the
 //      flush the final keystroke of an edit that ends in a click is dropped.
 //      It flushes only an edit still pending: Tiptap rewrites stored HTML into
-//      its own form, so reporting every blur told a page that had only been
-//      clicked through it had unsaved changes.
+//      its own form, so reporting every blur would tell a page that had only
+//      been clicked through it had unsaved changes.
 //
 // Every @tiptap package here is an OPTIONAL PEER. A consumer that only wants
 // the taxonomy or the MCP transport installs none of them.
@@ -93,12 +93,12 @@ function cleanPastedHtml(html: string): string {
  *
  * Stock Link writes `target="_blank" rel="noopener noreferrer nofollow"` onto
  * every link, internal ones included, and the schema then reads both back from
- * stored HTML, so a page edited once kept them for good. Nofollow on a site's
+ * stored HTML, so a page edited once keeps them for good. Nofollow on a site's
  * own links throws away its link equity, and a new tab for in-site navigation
  * is a bug. Whether a link is external depends on the host it is served from,
  * which the editor cannot know, so the render path decides: `articleHtml`'s
- * `links` pass in `wiki-formant/headings`. Dropping both attributes from the mark also cleans
- * a legacy link the next time its page is saved.
+ * `links` pass in `wiki-formant/headings`. Dropping both attributes from the
+ * mark also cleans a stored link the next time its page is saved.
  *
  * @internal
  */
@@ -591,9 +591,8 @@ export interface UrlPromptState {
 /**
  * The state of a link or embed address field under a toolbar, in place of a
  * `window.prompt`, which blocks the page and cannot show the link the cursor is
- * already in. Three editors had written this, and only one had both of what it
- * needs: a link field that opens on the current address, and an emptied one
- * that unlinks. The field closes when the editor it serves changes, since a
+ * already in. A link field opens on the current address, and an emptied one
+ * unlinks. The field closes when the editor it serves changes, since a
  * toolbar shared between blocks would otherwise apply it to the wrong one.
  *
  * The markup stays with the caller: an input bound to `value`, `setValue` and

@@ -3,8 +3,6 @@
 // after a write, the store over it, the block builders, and the two writes
 // every script makes: a revision over a page it read, and an upsert.
 //
-// radix-wiki's `seed-utils.mjs` and caper's `wiki-utils.ts` had each written
-// these, in different languages, with different halves of the same guards.
 // Node-only, like the bins: `pg` is the app's, imported when a client is made.
 
 import { randomUUID } from 'node:crypto';

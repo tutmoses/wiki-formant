@@ -19,10 +19,6 @@ import { isoDate } from './html.js';
 // soup an agent has to read through. Numeric forms decode generically; the named
 // table covers what wiki corpora actually use (punctuation, arrows, maths,
 // accented Latin, Greek) rather than attempting the full HTML5 list.
-//
-// Lived in its own `entities.ts` with no subpath of its own, so the only way to
-// reach `decodeEntities` was the root barrel — and the README claimed it came
-// from here, which is where it now actually is.
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
@@ -134,12 +130,11 @@ export function htmlToMarkdown(html: string): string {
 
   // Lists, innermost first: a list holding no other list converts, and the
   // pass repeats until none is left, so a list nested in one of its own kind
-  // is a block before its parent reads it. A lazy match from the outer `<ul>`
-  // ended at the inner `</ul>` and ran both lists onto one line. `<ol>`
+  // is a block before its parent reads it: a lazy match from the outer `<ul>`
+  // ends at the inner `</ul>` and runs both lists onto one line. `<ol>`
   // numbering is computed per-list, which is why this cannot be a single regex
   // with a `$1` backreference — inside a replace callback `$1` is a literal,
-  // not a substitution. (That exact bug shipped once and rendered every
-  // ordered list as a column of `1. $1`.)
+  // not a substitution.
   for (let prev = ''; prev !== out; ) {
     prev = out;
     out = out.replace(LIST, (_m, tag: string, body: string) => {

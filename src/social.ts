@@ -1,10 +1,8 @@
 // social.ts – the site's X account, as every surface states it.
 //
 // Each origin names its account in five places: the footer link, the JSON-LD
-// `sameAs`, llms.txt, AGENTS.md and the MCP `initialize` instructions. Written
-// by hand, they drifted within one repo: radix-wiki's `sameAs` still claimed
-// twitter.com while its cards credited the handle, and only acuiq.com told an
-// agent the account existed at all.
+// `sameAs`, llms.txt, AGENTS.md and the MCP `initialize` instructions, and five
+// hand-written copies drift apart even within one repo.
 //
 // What is per-site is the handle and what the account posts. The URL, the
 // link's label and `rel`, and the sentence an agent reads are built here.

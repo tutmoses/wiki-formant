@@ -1,11 +1,9 @@
 // category.ts – a category page as radix-wiki browses one, from the tree, the
 // taxonomy and the store.
 //
-// radix-wiki assembled this inside its route and miow copied it line for line:
-// the count, a sort toggle for any set with two pages to order, the facets
+// The count, a sort toggle for any set with two pages to order, the facets
 // its `select` keys give, a letter that exists, and a card per section listing
-// what it holds. acuiq2 kept a subset that had drifted (no sort, no cards). The
-// view is the app's; the arithmetic is here.
+// what it holds. The view is the app's; the arithmetic is here.
 
 import type { ListSort, WikiPageRef } from './store.js';
 import type { Taxonomy, FacetablePage, FacetFilters, FacetControlGroup, Control } from './taxonomy.js';

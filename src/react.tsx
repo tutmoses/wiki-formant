@@ -12,15 +12,11 @@
 // the same reason — and because a component library that hardcodes an icon set
 // makes its consumers install that icon set.
 //
-// Two bugs are fixed here rather than propagated. Both were in the version this
-// was lifted from:
+// Two guards:
 //
-//   1. `useEffect(() => setOpen(!isMobile), [isMobile])` ran on every matchMedia
-//      change, so resizing a window across the breakpoint silently discarded a
-//      collapse the reader had chosen. The breakpoint now supplies the DEFAULT
-//      only, and never overrides a choice already made.
-//   2. The store started closed and an effect opened it on mount, so every
-//      desktop load flashed a closed rail before opening it. SSR cannot read
+//   1. The breakpoint supplies the DEFAULT only, and never overrides a choice
+//      already made, so resizing a window across it keeps the reader's collapse.
+//   2. No desktop load flashes a closed rail before opening it. SSR cannot read
 //      localStorage, so no amount of React fixes this on its own: the answer is
 //      `sidebarBootScript`, a blocking inline script that stamps the remembered
 //      state on <html> before first paint. The hook keeps that attribute in
@@ -125,7 +121,7 @@ function useCollapsibleSidebar(options: SidebarOptions = {}): SidebarState {
 
     const apply = (matches: boolean) => {
       setViewport(matches ? 'mobile' : 'desktop');
-      // The breakpoint supplies a default, never an override. This is bug 1.
+      // The breakpoint supplies a default, never an override.
       setOpenState(current =>
         resolveSidebarOpen({ chosen: chosen.current, current, stored, isMobile: matches }),
       );
@@ -423,9 +419,8 @@ function TableOfContents({
 /**
  * Calls `onClose` on any mousedown outside the returned ref's element.
  *
- * The `offsetParent` check is the whole reason this is shared. All three wikis
- * had written this hook; only one had that line, and without it a container
- * that is `display: none` at the current breakpoint still claims outside-clicks
+ * The `offsetParent` check is the whole reason this is shared: without it a
+ * container that is `display: none` at the current breakpoint still claims outside-clicks
  * — so a tap anywhere on a phone dismisses a popover the reader is looking at,
  * because the hidden desktop copy of it answered first.
  *
@@ -466,8 +461,7 @@ export interface MenuProps {
  * `.menu__item`. A link or button inside shuts it once clicked, unless it
  * carries `data-keep-open`. Its contents render the first time it opens and
  * stay, so what they fetch is fetched when a reader first asks, not on every
- * page that has the button. Three sites had each kept their own open state, a
- * click-outside hook and an Escape listener for this.
+ * page that has the button.
  */
 export function Menu({ label, trigger, children, triggerClassName = 'header-btn', className }: MenuProps) {
   const id = useId();
@@ -515,8 +509,7 @@ export interface AccountSlotProps {
 
 /**
  * The header's account corner: a placeholder while the session is read, the
- * account `Menu` once signed in, the way in otherwise. Three headers had each
- * written this switch.
+ * account `Menu` once signed in, the way in otherwise.
  */
 export function AccountSlot({ status, avatar, children, signIn, pending, label = 'Account menu', className }: AccountSlotProps) {
   if (status === 'unknown') return pending ?? <span className="account-slot__pending" aria-hidden />;
@@ -597,18 +590,14 @@ export interface TypeaheadState<T> {
 }
 
 /**
- * The debounced-search state machine behind every typeahead on these sites.
+ * The debounced-search state machine behind every typeahead on these sites:
  *
- * Five surfaces across the three wikis had three implementations, and no two
- * agreed on what a search field does. This is their union, because each had a
- * piece the others were missing:
- *
- *   - a **request-id guard**, so a slow response cannot paint over a newer one.
- *     Two of the five surfaces had no guard at all: type fast enough and the
- *     results you are reading are for a query you have already replaced.
- *   - **keyboard navigation**. Two surfaces had none — the header dropdown of a
- *     wiki whose search is its primary navigation was mouse-only.
- *   - **abort and a per-query cache**, which only the third had. The cache is
+ *   - a **request-id guard**, so a slow response cannot paint over a newer one:
+ *     without it, the results you are reading can be for a query you have
+ *     already replaced.
+ *   - **keyboard navigation**, since a site's search is often its primary
+ *     navigation.
+ *   - **abort and a per-query cache**. The cache is
  *     per mount, not module-level, so a stale result cannot outlive the page.
  *
  * The debounce is inlined rather than pulled from a package: this one is nine
@@ -785,11 +774,10 @@ export interface LinkPreviewState<T> {
  * Wikipedia-style hover cards over a rendered article.
  *
  * One delegated listener on `document` rather than a component per link, which
- * is what makes this viable over an article holding hundreds of anchors. Two
- * wikis had written the same ~90 lines: the same 350ms intent delay, the same
- * 200ms grace so the cursor can cross the gap into the card, the same
- * viewport-clamp arithmetic, the same per-href cache. They differed in exactly
- * three things, and those three are the options above.
+ * is what makes this viable over an article holding hundreds of anchors. A
+ * 350ms intent delay, a 200ms grace so the cursor can cross the gap into the
+ * card, a viewport clamp and a per-href cache; what differs per wiki is the
+ * options above.
  */
 function useLinkPreview<T>({
   eligible,
@@ -1001,15 +989,11 @@ export interface TableSortState<T, K extends string> {
 
 /**
  * One active column, direction toggling on re-click, every table the same.
+ * The comparators are a record, so adding a column is a map entry rather than
+ * another branch.
  *
- * One repo had this as a hook; the other inlined the identical state machine in
- * two chart tables, differing only in the `useState` seed and the comparator
- * payload. The comparator record replaces the `if`-chain those copies used, so
- * adding a column is a map entry rather than another branch.
- *
- * `aria-sort` is emitted here because only one of the two header components had
- * it, and a sortable column that never announces its direction is a button whose
- * effect a screen reader cannot observe.
+ * `aria-sort` is emitted here because a sortable column that never announces
+ * its direction is a button whose effect a screen reader cannot observe.
  */
 export function useTableSort<T, K extends string>(
   rows: readonly T[],
@@ -1076,8 +1060,7 @@ export function useTableSort<T, K extends string>(
  * The header cell `useTableSort` drives: spread `headerProps(key)` onto it.
  *
  * The press target is a `<button>` inside the `<th>`, never the cell itself: a
- * cell with an `onClick` cannot be reached or pressed from the keyboard, which
- * is the state one of the two copies this replaced was in. The markup is the
+ * cell with an `onClick` cannot be reached or pressed from the keyboard. The markup is the
  * one `sortTables` in `wiki-formant/dom` writes for tables stored in articles,
  * so one stylesheet rule keyed on `aria-sort` draws both kinds of arrow.
  */
@@ -1127,8 +1110,7 @@ export interface BlockOperations<T> {
  *
  * The list and its setter are read through refs written after render, so a row
  * memoised on these callbacks does not re-render on every keystroke elsewhere
- * — and the setter may be a `useState` setter or a parent's `onChange`, which
- * is what the three copies this replaced were split between. Creating and
+ * — and the setter may be a `useState` setter or a parent's `onChange`. Creating and
  * duplicating a block stay with the caller, whose union it is.
  */
 export function useBlockOperations<T>(
@@ -1190,8 +1172,7 @@ export interface BlockActionsProps {
 
 /**
  * Move up, move down, duplicate, delete. Every button has an accessible name
- * and the moves are disabled at the ends — the three bars this replaced had
- * each of those only sometimes. Clicks do not bubble, so a row that selects on
+ * and the moves are disabled at the ends. Clicks do not bubble, so a row that selects on
  * click is not also selected by pressing delete in it. Omit `icons.duplicate`
  * for a bar without it.
  */
@@ -1504,8 +1485,7 @@ export interface SearchFoldProps {
  * when the field takes its place and the focus; Escape or leaving it empty
  * folds it again, and so does reaching another page (`at`). With no script the
  * magnifier is a link to the search's page. `SearchField`'s `icon` is this, and
- * a search form of a site's own can be wrapped in it: two headers had each kept
- * this state by hand.
+ * a search form of a site's own can be wrapped in it.
  */
 export function SearchFold({ label, icon, href, at = '', className, toggleClassName, ref, children }: SearchFoldProps) {
   const [openAt, setOpenAt] = useState<string | number | null>(null);
@@ -1738,10 +1718,8 @@ export function restoreViaPost<Id>(endpoint: string): RestoreRevision<Id> {
 type RestoreState<Id> = { status: 'idle' } | { status: 'restoring'; id: Id } | { status: 'failed'; error: string };
 
 /**
- * Confirm, restore, report. Of the three copies one asked no confirmation, one
- * dropped a failure silently, and one reported it through `alert`. A restore
- * writes the old state forward as a new revision in all three, which is what
- * the default question says. A `restore` that throws is a failure like one
+ * Confirm, restore, report. A restore writes the old state forward as a new
+ * revision, which is what the default question says. A `restore` that throws is a failure like one
  * that answers with its reason: it shows as `error`, never as nothing.
  */
 export function useRevisionRestore<Id>(
@@ -1785,10 +1763,9 @@ export function useRevisionRestore<Id>(
 // ---- copy to clipboard ------------------------------------------------------
 
 /**
- * "Copied", then not, after a beat. Six call sites across three repos wrote the
- * same three statements, and four of the six had no rejection handler — so a
- * denied clipboard permission left the button claiming success. The imperative
- * twin in `wiki-formant/dom` has handled that since it was extracted.
+ * "Copied", then not, after a beat. A denied clipboard permission is handled,
+ * so the button never claims a success it did not have; so is the imperative
+ * twin in `wiki-formant/dom`.
  *
  * The key form is for a surface with several copyable things and one indicator:
  * `copied === 'cite'` rather than a boolean per button.
@@ -1840,8 +1817,7 @@ export interface SnapRow<T extends HTMLElement> {
 /**
  * A carousel as a row scrolled sideways and snapping into place. A finger
  * swipes it with no script at all, which a carousel that swaps one item for
- * the next in state cannot do: AcuiQ's protocol card moved only by its
- * buttons. This is the rest, with no markup and no class names, since what the
+ * the next in state cannot do. This is the rest, with no markup and no class names, since what the
  * row holds differs from one use to the next.
  *
  * `step` scrolls by most of a view and lets the snap settle it, so a row of
@@ -1893,9 +1869,8 @@ type BoundaryState = { status: 'ok' } | { status: 'failed'; error: unknown };
 /**
  * The one thing hooks cannot express, so it is worth owning once.
  *
- * `fallback` is a render prop taking a `retry` closure, which is the better of
- * the two shapes this was lifted from: the other hardcoded its own "Try again"
- * button and so could not be restyled or relabelled by a caller. Recovery is the
+ * `fallback` is a render prop taking a `retry` closure, so a caller restyles
+ * and relabels its own "Try again". Recovery is the
  * caller's, and the boundary only decides when to offer it.
  */
 export class ErrorBoundary extends Component<
@@ -2031,9 +2006,7 @@ export interface RailShellProps {
  * `--instant` suppresses the transition until that choice has been read out of
  * storage. Without the third, a rail the reader left closed renders open and
  * then *slides shut* on every single load — and because the fix is invisible
- * once it works, it is the part a reimplementation drops. Both rails that had
- * this written out locally carried the same paragraph of comment explaining it,
- * which is how you can tell it was learned twice.
+ * once it works, it is the part a reimplementation drops.
  *
  * The class is not authoritative and cannot be: the server cannot read
  * localStorage, so `sidebarBootScript` stamps `html[data-sidebar]` before first
@@ -2043,9 +2016,8 @@ export interface RailShellProps {
  * Closing on navigate is scoped to mobile because that is where the rail is a
  * drawer above the article — on a desktop it is a column beside it, and
  * collapsing it on every click would be a rail that folds itself away as you
- * use it. Only a link closes it. Any tap used to, so a search field inside the
- * rail shut it on focus, and a table-of-contents entry removed the drawer from
- * above the heading it had just started scrolling to.
+ * use it. Only a link closes it: a search field inside the rail must not shut
+ * it on focus.
  *
  * With `prefix="wiki-sidebar"`, `wiki-formant/base.css` lays the rail out.
  */
@@ -2133,8 +2105,7 @@ export interface HeaderNavProps {
 /**
  * The header's links, the one being read `aria-current` as a rail's are: one
  * row that scrolls sideways where the window is too narrow, drawn by
- * `base.css` as `.header-nav`. Three headers had each kept their own list,
- * one marking its link with a class, one folding it behind a button of its own.
+ * `base.css` as `.header-nav`.
  */
 export function HeaderNav({ links, label, pathname, link: Link, prefetch, className }: HeaderNavProps) {
   return (
@@ -2160,17 +2131,15 @@ export function HeaderNav({ links, label, pathname, link: Link, prefetch, classN
  * Is this rail link the one the reader is on?
  *
  * `tree` marks a link that owns its descendants — a section that should stay lit
- * while you read a page inside it. Both rails had this predicate and both
- * matched on the PATH ONLY, deliberately: `?edit=` and `?history=` are modes a
+ * while you read a page inside it. It matches on the PATH ONLY, deliberately: `?edit=` and `?history=` are modes a
  * page enters, not destinations a rail selects, and reading them would drag
  * `useSearchParams` into a statically-rendered wiki.
  *
  * The path is decoded first. Next serves a catch-all route's prerender with the
  * joined segments percent-encoded — `/wiki/tech%2Fcore-concepts` for
  * `/wiki/tech/core-concepts` — so an encoded path matches neither its own href
- * nor its section's prefix, and React does not patch a className on hydration.
- * Both wikis were shipping every page below the top level with nothing in the
- * rail marked, and it only came right if you arrived by client navigation.
+ * nor its section's prefix, and React does not patch a className on hydration,
+ * so the rail would mark nothing until a client navigation.
  */
 export function isRailLinkActive(
   activePath: string,
@@ -2253,9 +2222,7 @@ function RailList({ links, pathname, link: Link, nested }: Omit<RailGroupProps, 
 /**
  * A labelled group of rail links, in the `wiki-rail__*` classes `base.css`
  * draws. The link being read is lit and `aria-current="page"`; a section is lit
- * and `aria-current="true"` while the reader is on a page beneath it. Four rails
- * had written this list, each with its own class names, and one set no
- * `aria-current` at all.
+ * and `aria-current="true"` while the reader is on a page beneath it.
  */
 function RailGroup({ label, ...list }: RailGroupProps) {
   const id = useId();
@@ -2294,9 +2261,8 @@ export interface RailProps {
 
 /**
  * Every site's rail, one order: a title, a search box, the leading links, "On
- * this page", then the labelled groups. Four rails had each composed
- * `RailShell`, `RailGroup` and `TableOfContents` by hand, three in this order
- * and one with the contents last, under a tree long enough to bury it.
+ * this page", then the labelled groups, so the contents are never buried
+ * under a long tree.
  *
  * A client component: a site's thin wrapper passes its router link and
  * pathname, and its layout passes the data.
@@ -2359,8 +2325,7 @@ const showToast = (tone: ToastTone, message: string, options: ToastOptions = {})
 
 /**
  * Raise a toast from anywhere, a component or not: `toast.success('Saved')`,
- * `toast.error(err.message)`. The shell's `Toaster` draws it. Two sites had
- * written a store and a renderer each, one a single toast and one a stack.
+ * `toast.error(err.message)`. The shell's `Toaster` draws it.
  */
 export const toast = {
   success: (message: string, options?: ToastOptions) => showToast('success', message, options),

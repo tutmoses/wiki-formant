@@ -1,10 +1,5 @@
-// html.ts — the small string helpers several modules had each written for
-// themselves. Internal: no subpath, not in the root barrel.
-//
-// Every one of these existed two, three or four times in this package, which is
-// the same fault it was extracted to fix — the module headers in `headings.ts`
-// and `text.ts` both record having inherited a copy from a sibling repo, and
-// then the extraction kept the copy.
+// html.ts — the small string helpers several modules share. Internal: no
+// subpath, not in the root barrel.
 
 /**
  * Tags out, the two entities that survive a strip decoded, whitespace trimmed.
