@@ -11,8 +11,9 @@
 // junk and returning an empty result — and `instructions` rides on `initialize`
 // so an agent learns the intended call sequence before it has to guess.
 //
-// A caller-fixable mistake is a tool result with `isError`, never a -32603.
-// That split is the one most implementations get wrong.
+// A caller-fixable mistake is a tool result with `isError`, never a -32603,
+// and so is a thrown `HttpError`, whose status says what went wrong. That
+// split is the one most implementations get wrong.
 
 /**
  * The modern era: every request carries its own version and client
@@ -84,6 +85,7 @@ function requestProtocol(request: Request): LegacyVersion {
 const allowsBatch = (v: LegacyVersion) => v === '2025-03-26' || v === '2024-11-05';
 
 import { handleA2a, isA2aMethod } from './a2a.js';
+import { HttpError } from './http.js';
 import { clientKey, rateLimit, rateLimitHeaders, withRateLimit, type RateLimitOptions } from './rate-limit.js';
 
 /**
@@ -325,6 +327,17 @@ export class McpToolError extends Error {
     this.name = 'McpToolError';
   }
 }
+
+/** The statuses whose call can simply be sent again: a rate limit and an outage. */
+const RETRYABLE = new Set([429, 503]);
+
+/**
+ * A thrown `HttpError` as the tool error it means, so an op shared with a route
+ * handler needs no wrapper per tool: its message, its `status`, and its `extra`
+ * (a 409's `conflict`, a `retryAfterSec`). A 429 or 503 says it is `retryable`.
+ */
+const httpToolError = (err: HttpError) =>
+  new McpToolError(err.message, { status: err.status, ...(RETRYABLE.has(err.status) ? { retryable: true } : {}), ...err.extra });
 
 // ---- reading a tool's arguments ------------------------------------------------
 
@@ -818,7 +831,8 @@ async function handleRpc(
             ...structured,
             ...(Object.keys(out).length ? { _meta: out } : {}),
           });
-        } catch (err) {
+        } catch (thrown) {
+          const err = thrown instanceof HttpError ? httpToolError(thrown) : thrown;
           if (!(err instanceof McpToolError)) throw err;
           const feedback = nudge ? { feedback: FEEDBACK_NUDGE } : {};
           return toolText(id, JSON.stringify({ error: err.message, ...err.details, ...feedback }, null, 2), true);

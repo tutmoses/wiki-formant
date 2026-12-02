@@ -164,7 +164,7 @@ export const GET  = () => mcpGet(config.docsUrl);
 export const OPTIONS = () => mcpOptions();
 ```
 
-- A caller-fixable mistake is a tool result with `isError`, never `-32603`: bad arguments name every bad field, quote legal values and append the schema. Throw `McpToolError(message, details)` from a handler for the same.
+- A caller-fixable mistake is a tool result with `isError`, never `-32603`: bad arguments name every bad field, quote legal values and append the schema. Throw `McpToolError(message, details)` from a handler for the same. A thrown `HttpError` (`wiki-formant/http`) is answered the same way, as `{ error, status, ...extra }`, a 429 or 503 adding `retryable: true`: a 409's `conflict` and a `retryAfterSec` reach the agent, and an op a route handler shares needs no wrapper. Anything else thrown is logged and answered `-32603`, naming nothing internal.
 - Capabilities, and the `-32601` method list, advertise only what the config populates.
 - A notification-only POST is a bare `202`; malformed JSON is `-32700` with a `400`; `GET` is an explicit 405 with CORS; the preflight allow-list and `Access-Control-Expose-Headers` cover what MCP clients send and read.
 - Batches are capped (`DEFAULT_MAX_BATCH`, 20) and refused from 2025-06-18 on.
@@ -174,7 +174,7 @@ export const OPTIONS = () => mcpOptions();
 - Every object a handler returns comes back as `structuredContent` beside the text; `outputSchema` is the stronger contract when declared. `inputSchema.requireOneOf` names a set of which one must be present.
 - A handler's second argument is its context: `ctx.meta` (the request's `params._meta`) and `ctx.setMeta(key, value)` (onto `result._meta`). `config.gate` is envelope-level middleware, for a payment gate whose demand replaces the call.
 - `readArgs` reads raw arguments as typed, clamped values and records every override; `withAdjustments` puts them on the result as `adjustments`.
-- `feedbackTool(record, noun)` is `send_feedback`. Listed, `initialize` appends `FEEDBACK_INVITE` and an empty `listEnvelope` page or an `McpToolError` carries a one-line pointer to it.
+- `feedbackTool(record, noun)` is `send_feedback`. Listed, `initialize` appends `FEEDBACK_INVITE` and an empty `listEnvelope` page or a tool error carries a one-line pointer to it.
 
 ## Markdown twins
 
