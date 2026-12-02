@@ -168,6 +168,26 @@ export function toListing<R extends { content?: unknown }>(row: R): Omit<R, 'con
  */
 export type ConflictReason = 'stale' | 'deleted' | 'taken';
 const conflict = (reason: ConflictReason, message: string) => new HttpError(409, message, { conflict: reason });
+const CONFLICT_REASONS: readonly ConflictReason[] = ['stale', 'deleted', 'taken'];
+
+/**
+ * The reason a refused save names: a 409 whose body (or `HttpError.extra`)
+ * carries one of the store's `ConflictReason`s, else null. Read from the
+ * answer, never from the client's own state or the message's words.
+ */
+export const conflictOf = (status: number, body: { conflict?: unknown } | null | undefined): ConflictReason | null =>
+  status === 409 ? CONFLICT_REASONS.find(r => r === body?.conflict) ?? null : null;
+
+/**
+ * A refused save only a reload answers: `stale` or `deleted`. A `taken` slug is
+ * fixed in place, and anything else is no conflict at all. An editor stops
+ * autosave and says reload on this; an MCP write tool tells the agent to read
+ * the page again. Safe in a browser bundle: it reads a status and a body.
+ */
+export const mustReload = (status: number, body: { conflict?: unknown } | null | undefined): boolean => {
+  const reason = conflictOf(status, body);
+  return reason === 'stale' || reason === 'deleted';
+};
 const SLUG_TAKEN = 'A page with that slug already exists in this category';
 
 /** Re-order rows to match an id list, dropping ids that no longer resolve. */

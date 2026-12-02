@@ -41,6 +41,7 @@ await store.save({ tagPath, slug, content, authorId, message, baseVersion: page.
 ```
 
 - **A save is one statement**: the page update and its revision in a CTE guarded on the version read. A lost race, a stale `baseVersion`, a page deleted since or a rename onto a taken slug writes nothing and throws a 409 `HttpError` whose body names the reason as `conflict`: `stale` and `deleted` mean reload, `taken` means another slug (`ConflictReason`).
+- **A client reads the refusal, never guesses it**: `mustReload(res.status, body)` is true for `stale` and `deleted`, so an editor stops autosave and says reload and an MCP write tool tells the agent to read the page again; `conflictOf(status, body)` is the reason itself, or null (`HttpError.extra` is a body too). Both are safe in a `'use client'` file.
 - **The bump is the diff's**: added, removed or moved blocks are `major`, changed prose or title `minor`; `change` overrides it. A metadata-only save moves no version and writes no revision.
 - **History is diffed on read.** A revision stores the page as saved. `history(pageId, { limit })` reads one row more than it returns, so the oldest entry shown has its real predecessor.
 - **Listings carry a snippet, not the article**: `list`, `recent` and `byIds` drop `content`, and carry `banner`, the page's picture for its card (`metadata.banner`, or the `banner` option's reading).
