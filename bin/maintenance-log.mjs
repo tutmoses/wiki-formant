@@ -31,7 +31,10 @@
 // the item back in, so a run's whole-state write cannot drop it. Every mode
 // reads and writes under the row lock. Only `state` in the page's metadata is
 // written; other keys are kept. A revision bumps the page's version a minor.
-import { PINNED, addBacklog, compact, isOpen, lateBacklog, render, staleWrite } from '../dist/maintenance.js';
+// Every state is read through `parseLog`, so a backlog stored in an older form
+// (a free-text status, FLAG FOR A HUMAN in an item's prose) is read as the typed
+// one, and every write stores only the typed form.
+import { addBacklog, compact, lateBacklog, parseLog, render, staleWrite } from '../dist/maintenance.js';
 import { bump } from '../dist/versioning.js';
 import { arg, connect, invalidate } from './_cli.mjs';
 
@@ -69,14 +72,14 @@ try {
   if (mode === 'read') {
     const [page] = await q(`SELECT metadata FROM ${pages} WHERE ${where}`, address);
     if (!page) throw new Error(`no log page at ${at}`);
-    process.stdout.write(`${JSON.stringify(page.metadata?.state ?? {}, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(parseLog(page.metadata?.state ?? {}), null, 2)}\n`);
   } else if (mode === 'backlog-add') {
     const items = JSON.parse(payload ?? '[]');
     if (!Array.isArray(items) || !items.length) throw new Error('backlog-add expects a non-empty JSON array of items');
     await q('BEGIN');
     const [page] = await q(`SELECT id, metadata FROM ${pages} WHERE ${where} FOR UPDATE`, address);
     if (!page) throw new Error(`no log page at ${at}`);
-    const state = page.metadata?.state ?? {};
+    const state = parseLog(page.metadata?.state ?? {});
     const added = addBacklog(state, items, today);
     if (!added.length) {
       await q('ROLLBACK');
@@ -103,10 +106,10 @@ try {
     await q('BEGIN');
     const [page] = await q(`SELECT * FROM ${pages} WHERE ${where} FOR UPDATE`, address);
     if (!page) throw new Error(`no log page at ${at}`);
-    const stored = page.metadata?.state ?? {};
+    const stored = parseLog(page.metadata?.state ?? {});
     let input = stored;
     if (mode === 'write') {
-      input = JSON.parse(text);
+      input = parseLog(JSON.parse(text));
       const stale = staleWrite(stored, input);
       if (stale) throw new Error(stale);
       const late = lateBacklog(stored, input, today);
@@ -130,10 +133,7 @@ try {
     }
     const kept = new Set(state.backlog.map(b => b.item));
     for (const b of input.backlog ?? []) {
-      const item = typeof b === 'string' ? b : b.item;
-      if (PINNED.test(item ?? '') && isOpen(b) && !kept.has(item)) {
-        console.log(`  flag dropped over the cap: ${item}`);
-      }
+      if (b.status === 'flagged' && !kept.has(b.item)) console.log(`  flag dropped over the cap: ${b.item}`);
     }
     console.log(
       `  ${dry ? '[dry] ' : ''}state ${JSON.stringify(input).length} → ${JSON.stringify(state).length} B, ` +

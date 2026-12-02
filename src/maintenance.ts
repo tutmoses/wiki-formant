@@ -7,12 +7,12 @@
 // and caper each had the script, with the same caps and rules and a different
 // table. The rules are here; the table is the bin's arguments.
 //
-// Every write compacts first. `backlog` holds only open work items, since a
-// run diary entry belongs in `runHistory`, which it duplicates, and the
-// append-only lists are capped. Uncapped, radix-wiki's log page reached 384 KB
-// of content and 710 KB of state, and a revision per run made it over half of
-// its revisions table. Two kinds of entry are pinned against the caps because
-// a run cannot recreate them: a backlog item flagged for a human, and a
+// Every write compacts first. `backlog` holds only open and flagged work
+// items, since a run diary entry belongs in `runHistory`, which it duplicates,
+// and the append-only lists are capped. Uncapped, radix-wiki's log page reached
+// 384 KB of content and 710 KB of state, and a revision per run made it over
+// half of its revisions table. Two kinds of entry are pinned against the caps
+// because a run cannot recreate them: a backlog item flagged for a human, and a
 // watermark that banks a verdict on a whole class of site (a bot wall, a 403),
 // which is what lets an audit spend no probes on its flag list. Flags have a
 // cap of their own, the page's backlog window: pinned without one, they grew to
@@ -29,7 +29,16 @@ interface SourceEntry {
   note?: string;
   list?: SourceListItem[];
 }
-export type BacklogEntry = string | { date?: string; item: string; status?: string | null };
+/**
+ * Where a backlog item stands. `flagged` is open work only a human can do, and
+ * `reason` says why; `closed` is done or dropped, and `reason` says which and
+ * how. `compact` keeps open and flagged items and deletes closed ones.
+ */
+export type BacklogStatus =
+  | { status: 'open' }
+  | { status: 'flagged'; reason: string }
+  | { status: 'closed'; reason: string };
+export type BacklogEntry = { date: string; item: string } & BacklogStatus;
 type FeedbackEntry = string | { date?: string; note: string };
 interface RunEntry {
   date?: string;
@@ -44,6 +53,7 @@ export interface LogState {
   lastRun?: string | null;
   rotation?: { order?: string[]; next?: string };
   sources?: Record<string, SourceEntry>;
+  /** Typed once `parseLog` has read it; stored state may hold the older forms. */
   backlog?: BacklogEntry[];
   feedback?: FeedbackEntry[];
   runHistory?: RunEntry[];
@@ -59,16 +69,74 @@ const MAX = { backlog: 60, flags: SHOWN.backlog, runs: 30, feedback: 40, sources
 
 /** "run 214 (ecosystem): link audit CLEAN…" is a diary entry, not a work item. */
 const JOURNAL = /^run\s+\d+\b/i;
-/** @internal The bin names the flags a write drops. */
-export const PINNED = /FLAG FOR A HUMAN/i;
+/** How a flag was written before it had a status: in the item's prose, its reason in brackets after it. */
+const MARKER = /FLAG FOR A HUMAN\b\s*(?:\(([^)]*)\))?\s*[:–—-]?\s*/i;
 const BANKED = /\bbanked\b|bot[- ]?(wall|block)|\b(403|429|999)\b|cloudflare/i;
 
-const itemOf = (b: BacklogEntry) => (typeof b === 'string' ? b : b.item);
+const unreachable = (x: never): never => {
+  throw new Error(`unknown backlog status ${JSON.stringify(x)}`);
+};
+
 /**
- * @internal The one test of open, which the bin shares: a bare string, or no
- * status, is open; `compact` deletes anything else for good.
+ * One stored backlog entry as the typed one, or null when it names no item.
+ * Reads the written form, `{ date, item, status, reason? }`, and the older
+ * ones: a bare string, a missing or null status (open), any status word but
+ * `open`, `flagged` and `closed` (done, dropped, blocked, superseded: closed,
+ * the word kept as its reason), and an open item whose prose carries
+ * FLAG FOR A HUMAN (flagged, the marker lifted out of the item and its
+ * bracketed note, if any, taken as the reason).
  */
-export const isOpen = (b: BacklogEntry) => typeof b === 'string' || (b.status ?? 'open') === 'open';
+export function parseBacklog(raw: unknown, today = ''): BacklogEntry | null {
+  const o = typeof raw === 'string' ? { item: raw } : raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const text = typeof o.item === 'string' ? o.item.trim() : '';
+  const date = typeof o.date === 'string' && o.date ? o.date : today;
+  const given = typeof o.reason === 'string' && o.reason.trim() ? o.reason.trim() : null;
+  const status = o.status ?? 'open';
+  const marked = text.match(MARKER);
+  const item = marked ? text.replace(MARKER, '').trim() : text;
+  if (!item) return null;
+  if (status === 'open' && !marked) return { date, item, status: 'open' };
+  if (status === 'open' || status === 'flagged') {
+    return { date, item, status: 'flagged', reason: given ?? (marked?.[1]?.trim() || 'unstated') };
+  }
+  return { date, item, status: 'closed', reason: given ?? (typeof status === 'string' && status !== 'closed' ? status : 'closed') };
+}
+
+/** An entry as state stores it: `reason` only on the variants that carry one. */
+export function formatBacklog(b: BacklogEntry): BacklogEntry {
+  switch (b.status) {
+    case 'open':
+      return { date: b.date, item: b.item, status: b.status };
+    case 'flagged':
+    case 'closed':
+      return { date: b.date, item: b.item, status: b.status, reason: b.reason };
+    default:
+      return unreachable(b);
+  }
+}
+
+/** A stored state with its backlog typed, and `filed` naming items as the typed backlog does. */
+export function parseLog(raw: unknown): LogState {
+  const state = (raw && typeof raw === 'object' ? raw : {}) as LogState;
+  const parsed: LogState = {
+    ...state,
+    backlog: ((state.backlog ?? []) as unknown[]).map(b => parseBacklog(b)).filter(b => b !== null),
+  };
+  if (state.filed) parsed.filed = state.filed.map(f => parseBacklog(f)?.item ?? f);
+  return parsed;
+}
+
+const keep = (b: BacklogEntry) => {
+  switch (b.status) {
+    case 'open':
+    case 'flagged':
+      return true;
+    case 'closed':
+      return false;
+    default:
+      return unreachable(b);
+  }
+};
 const recency = (a: [string, SourceEntry], b: [string, SourceEntry]) =>
   String(b[1]?.lastChecked ?? '').localeCompare(String(a[1]?.lastChecked ?? ''));
 
@@ -76,13 +144,13 @@ const recency = (a: [string, SourceEntry], b: [string, SourceEntry]) =>
 export function compact(state: LogState): LogState {
   // Undated items fall back to append order: a later index is newer.
   const open = (state.backlog ?? [])
-    .filter(isOpen)
-    .map((b, i) => ({ ...(typeof b === 'string' ? { date: '', item: b } : b), status: 'open', i }))
-    .filter(b => b.item && (PINNED.test(b.item) || !JOURNAL.test(b.item)))
-    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || b.i - a.i);
-  const backlog = [...open.filter(b => PINNED.test(b.item)).slice(0, MAX.flags), ...open.filter(b => !PINNED.test(b.item))]
+    .map((b, i) => ({ b, i }))
+    .filter(({ b }) => keep(b) && (b.status === 'flagged' || !JOURNAL.test(b.item)))
+    .sort((x, y) => y.b.date.localeCompare(x.b.date) || y.i - x.i)
+    .map(({ b }) => b);
+  const backlog = [...open.filter(b => b.status === 'flagged').slice(0, MAX.flags), ...open.filter(b => b.status !== 'flagged')]
     .slice(0, MAX.backlog)
-    .map(({ i: _i, ...b }) => b);
+    .map(formatBacklog);
 
   // Most source keys are one-off verdicts on a single site. Sorting by
   // lastChecked lets the cap age out only probes no run has touched since.
@@ -125,18 +193,21 @@ export function staleWrite(stored: LogState, next: LogState): string | null {
 export function lateBacklog(stored: LogState, next: LogState, today: string): BacklogEntry[] {
   const filed = new Set(stored.filed ?? []);
   const seen = new Set(next.filed ?? []);
-  return addBacklog(next, (stored.backlog ?? []).filter(b => filed.has(itemOf(b)) && !seen.has(itemOf(b))), today);
+  return addBacklog(next, (stored.backlog ?? []).filter(b => filed.has(b.item) && !seen.has(b.item)), today);
 }
 
-/** New backlog items, deduplicated against what is there, dated today unless they carry a date. */
-export function addBacklog(state: LogState, items: readonly BacklogEntry[], today: string): BacklogEntry[] {
-  const seen = new Set((state.backlog ?? []).map(itemOf));
+/**
+ * New backlog items, read with `parseBacklog`, deduplicated against what is
+ * there and dated today unless they carry a date. A closed item adds nothing.
+ */
+export function addBacklog(state: LogState, items: readonly unknown[], today: string): BacklogEntry[] {
+  const seen = new Set((state.backlog ?? []).map(b => b.item));
   const added: BacklogEntry[] = [];
   for (const raw of items) {
-    const item = itemOf(raw);
-    if (!item || seen.has(item)) continue;
-    seen.add(item);
-    added.push({ date: (typeof raw === 'object' && raw.date) || today, item, status: 'open' });
+    const b = parseBacklog(raw, today);
+    if (!b || !keep(b) || seen.has(b.item)) continue;
+    seen.add(b.item);
+    added.push(formatBacklog(b));
   }
   return added;
 }
@@ -148,6 +219,19 @@ const table = (head: string[], rows: string[]) =>
   `<table><tbody><tr>${head.map(h => `<td><strong>${h}</strong></td>`).join('')}</tr>` +
   (rows.join('') || `<tr>${head.map(() => '<td>–</td>').join('')}</tr>`) +
   '</tbody></table>';
+
+const shown = (b: BacklogEntry) => {
+  switch (b.status) {
+    case 'open':
+      return esc(b.item);
+    case 'flagged':
+      return `<strong>For a human</strong> (${esc(b.reason)}): ${esc(b.item)}`;
+    case 'closed':
+      return `<s>${esc(b.item)}</s> (${esc(b.reason)})`;
+    default:
+      return unreachable(b);
+  }
+};
 
 /** The page's content blocks, re-rendered from state on every write. `routine` names who keeps it. */
 export function render(state: LogState, routine: string, newId: () => string = () => crypto.randomUUID()) {
@@ -192,7 +276,7 @@ export function render(state: LogState, routine: string, newId: () => string = (
     block(
       '<h2>Open backlog</h2>' +
         (backlog.length
-          ? `<ul>${backlog.slice(0, SHOWN.backlog).map(b => `<li>${esc(itemOf(b))}</li>`).join('')}</ul>` +
+          ? `<ul>${backlog.slice(0, SHOWN.backlog).map(b => `<li>${shown(b)}</li>`).join('')}</ul>` +
             more(SHOWN.backlog, backlog.length, 'open items')
           : '<p><em>Empty.</em></p>'),
     ),

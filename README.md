@@ -922,7 +922,7 @@ npx maintenance-log read|write|compact|backlog-add --at <path> --routine <name> 
 - `fts-ddl` runs before the column is declared in `schema.prisma`; a PascalCase table goes in quoted.
 - `indexnow` posts the sitemap rows modified in the window to IndexNow, after checking the origin serves the key file in `public/`. The sitemap must render per request.
 - `mark-verified` stamps `lastVerifiedAt` so `freshnessBanner` stops calling a page outdated.
-- `maintenance-log` is the state of a sweep routine kept in one page's `metadata.state`: every mode holds the row lock from read to write, `backlog-add` files an item another routine raised and a stale `write` merges it back, and a `write` whose `totalRuns` is below the stored one is refused. `--site` names the wiki in a multi-tenant app.
+- `maintenance-log` is the state of a sweep routine kept in one page's `metadata.state`: every mode holds the row lock from read to write, `backlog-add` files an item another routine raised and a stale `write` merges it back, and a `write` whose `totalRuns` is below the stored one is refused. `--site` names the wiki in a multi-tenant app. A backlog item is `{ date, item, status }` with `status` one of `open`, `flagged` (only a human can do it, with a `reason`) or `closed` (with a `reason`: what closed it, or why it was dropped); a write keeps open items, pins flagged ones within the page's backlog window, and deletes closed ones. Every mode reads the stored state through one parser, which also reads the older forms (a bare string, a free-text status, which is closed unless it is `open`, and FLAG FOR A HUMAN in an item's prose, which is flagged), and every write stores only the typed form.
 
 ## A reusable workflow
 
