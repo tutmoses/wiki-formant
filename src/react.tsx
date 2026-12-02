@@ -36,6 +36,7 @@ import { activateTabGroups, addCopyButtons, hydrateTweetEmbeds, onTweetResize, s
 import { comboboxAria, type ComboboxAria } from './combobox.js';
 import { EmptyState } from './empty-state.js';
 import type { WikiLinkComponent } from './react-server.js';
+import { answerOf, canStartSave, savePhaseAfter, type ActionAnswer, type SaveEvent, type SaveExtra, type SavePhase } from './save.js';
 import {
   Component,
   createContext,
@@ -1260,6 +1261,84 @@ export function useSaveShortcut(save: () => void): void {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
+
+/**
+ * The app's words for a failed save, in place of the body's `error` and the
+ * defaults: `status` null and `response` null when nothing arrived. Undefined
+ * leaves the default.
+ */
+export type SaveWords = (status: number | null, body: unknown, response: Response | null) => string | undefined;
+
+export interface SaveSession<X extends SaveExtra = never> {
+  phase: SavePhase<X>;
+  /**
+   * Send one save, unless one is in flight, the page is in conflict or the
+   * app holds its own phase (`canStartSave`). `send` answers a `Response`
+   * (its JSON is read here) or a server action's `ActionAnswer`; a throw is
+   * an answer that never came. Resolves to the answer's body when this save
+   * landed, else null, so a caller navigates on a landing and nothing else.
+   */
+  save: (send: () => Promise<Response | ActionAnswer>, words?: SaveWords) => Promise<{ body: unknown } | null>;
+  /** The draft changed: a failure goes. */
+  edit: () => void;
+  /** Back to idle, after a reload, a restore or the app's own phase; an answer still on its way is dropped. */
+  reset: () => void;
+  /** Enter a phase directly: the app's own (`{ kind: 'deleting' }`), or a failure found before sending. */
+  set: (phase: SavePhase<X>) => void;
+}
+
+/**
+ * One save at a time, moved by `savePhaseAfter` (`wiki-formant/save`). Each
+ * save is a new attempt and only its answer moves the phase, so a late answer
+ * never lands over a newer save or after a reset; every send ends in a phase
+ * of its own, so Saving… never sticks. What a save does after it lands
+ * (navigate, refresh, clear a field) stays the caller's.
+ */
+export function useSavePhase<X extends SaveExtra = never>(initial: SavePhase<X> = { kind: 'idle' }): SaveSession<X> {
+  const [phase, setPhase] = useState(initial);
+  // The phase as of the last move, read synchronously so a second Save in the
+  // same tick sees the first one's `saving`.
+  const current = useRef(initial);
+  const attempts = useRef(0);
+  const move = useCallback((next: SavePhase<X>) => {
+    current.current = next;
+    setPhase(next);
+  }, []);
+  const step = useCallback((event: SaveEvent) => move(savePhaseAfter(current.current, event)), [move]);
+
+  const save = useCallback<SaveSession<X>['save']>(
+    async (send, words) => {
+      if (!canStartSave(current.current)) return null;
+      const attempt = ++attempts.current;
+      step({ type: 'save-start', attempt });
+      let status: number;
+      let body: unknown;
+      let response: Response | null = null;
+      try {
+        const answer = await send();
+        if (typeof Response !== 'undefined' && answer instanceof Response) {
+          response = answer;
+          status = answer.status;
+          body = await answer.json().catch(() => null);
+        } else {
+          ({ status, body } = answerOf(answer as ActionAnswer));
+        }
+      } catch {
+        step({ type: 'network-error', attempt, error: words?.(null, null, null) });
+        return null;
+      }
+      const mine = current.current.kind === 'saving' && (current.current as { attempt: number }).attempt === attempt;
+      const landed = status >= 200 && status < 300;
+      step({ type: 'answer', attempt, status, body, error: landed ? undefined : words?.(status, body, response) });
+      return mine && landed ? { body } : null;
+    },
+    [step],
+  );
+  const edit = useCallback(() => step({ type: 'edit' }), [step]);
+  const reset = useCallback(() => step({ type: 'reset' }), [step]);
+
+  return { phase, save, edit, reset, set: move };
 }
 
 /**

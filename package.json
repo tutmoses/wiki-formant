@@ -1,6 +1,6 @@
 {
   "name": "wiki-formant",
-  "version": "0.151.0",
+  "version": "0.152.0",
   "description": "The portable half of a wiki: derived taxonomy and facet controls, a version-negotiating MCP transport, markdown twins, block rendering, a rich-text editor engine, conditional-GET plumbing, and the headers and CSP every origin sends.",
   "type": "module",
   "license": "MIT",
@@ -131,6 +131,11 @@
       "types": "./dist/search.d.ts",
       "import": "./dist/search.js",
       "default": "./dist/search.js"
+    },
+    "./save": {
+      "types": "./dist/save.d.ts",
+      "import": "./dist/save.js",
+      "default": "./dist/save.js"
     },
     "./store": {
       "types": "./dist/store.d.ts",

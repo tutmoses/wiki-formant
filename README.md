@@ -49,6 +49,32 @@ await store.save({ tagPath, slug, content, authorId, message, baseVersion: page.
 - `branch` is an agent's walk of a path and everything under it; `counts` is pages per tag path.
 - Copy the models with `npx prisma-models wiki` (`--tenant` for a tenant-keyed copy), then build the full-text column with `npx fts-ddl '"WikiPage"'`.
 
+## Save state
+
+`wiki-formant/save`: where an editor's save stands, and the one pure rule that moves it. No imports and no `'use client'`, so an editor, a server action and an MCP write tool read an answer alike.
+
+```tsx
+import { useSavePhase } from 'wiki-formant/react';
+import { describeSavePhase } from 'wiki-formant/save';
+
+const write = useSavePhase<{ kind: 'deleting' }>();
+const onSave = async () => {
+  const landed = await write.save(() => fetch(url, { method: 'PUT', body }));
+  if (landed) router.push(next);
+};
+<span aria-live="polite">{describeSavePhase(write.phase, dirty, () => 'Deleting…')}</span>
+{write.phase.kind === 'conflict' && <button onClick={() => location.reload()}>Reload</button>}
+```
+
+- **`SavePhase<X>`** is `idle`, `saving { attempt }`, `saved { at }`, `failed { error, retryable, status }` or `conflict { reason, error }`, plus the app's own phases `X` (`{ kind: 'deleting' }`, `{ kind: 'restoring'; after }`), which every transition carries through untouched.
+- **`savePhaseAfter(phase, event)`** is every move. `edit` clears a failure; `save-start` begins `attempt` unless in conflict; `answer { attempt, status, body }` and `network-error { attempt }` settle it; `reset` returns to idle. An answer for any attempt but the one in flight is dropped, so a late answer never lands over a newer save or into a reset editor.
+- **A 409 is read from its body**: `stale` and `deleted` (`mustReload`) are `conflict`, which outlasts every edit and save until `reset`; `taken`, and a 409 naming no reason, are a `failed` refusal fixed in place.
+- **`retryable` is an outage**: nothing arrived, a 5xx, a 408 or a 429. Any other failure is a refusal only a change answers. A 5xx other than 503 names only its handler, so its words are replaced.
+- A failure's words are the event's `error`, else the body's `error`, else a default. `describeSavePhase(phase, dirty, extra?)` is the status line, and requires `extra`'s words when the app has phases of its own. `canStartSave(phase)` is idle, saved or failed.
+- A server action that answers `ActionAnswer` (`{ ok: true }`, or `{ ok: false, error, status?, conflict? }`) becomes an event's `status` and `body` through `answerOf`.
+- `useSavePhase()` (`wiki-formant/react`) runs it: `save(send, words?)` sends unless `canStartSave` says no, reads a `Response`'s JSON or an `ActionAnswer`, takes a throw as a network error, and resolves to `{ body }` only when this save landed. `edit`, `reset` and `set` (an app phase, or a failure found before sending) are the rest. `words(status, body, response)` puts an app's refusals into its own words.
+- `ConflictReason`, `conflictOf` and `mustReload` are defined here and re-exported from `wiki-formant/store`.
+
 ## Tree
 
 `wiki-formant/tree`: the category tree a wiki declares, and its walks.
@@ -297,6 +323,7 @@ import { Rail } from 'wiki-formant/next';
 - `useUnsavedChanges(dirty)` asks before leaving and returns `confirmLeave()` for a client-side navigation; `useSaveShortcut(save)` binds ⌘S / Ctrl+S; `useSearchShortcut(open)` is "/" to search, and ⌘K / Ctrl+K even from inside a field, with `focusShown(input)`; `usePoll(read, ms, deps?)` calls `read(signal)` every `ms` while the tab is visible, aborting the last read when the next starts, and `ms` null turns it off.
 - `SortHeader` renders `useTableSort`'s `headerProps(key)` as a `<th aria-sort>` holding a `<button>`, the markup `sortTables` writes.
 - `useBlockOperations(blocks, setBlocks, { duplicate })` and `BlockActions` are a block list's five edits and their buttons; `useRevisionRestore(restore, { onRestored })` confirms and restores, `restoreViaPost(endpoint)` being the usual `restore`.
+- `useSavePhase()` runs one save at a time on `wiki-formant/save`'s rule (see Save state).
 - `useArticlePasses(ref, [blocks])` runs `wiki-formant/dom`'s passes and renders math with KaTeX (an optional peer, loaded only when a page has `$$…$$`, `\[…\]` or `\(…\)`).
 - `<Beacon />` sends page views and outbound clicks to `wiki-formant/analytics`.
 - `toast.success(message)` and `toast.error(message)`, with an optional `action` link and `duration`, raise a toast from any code; `toast.carry(message)` shows one on the page a full load reaches. `Toaster`, which `SiteShell` mounts, stacks them above the dock, `.toast-stack` > `.toast.toast--success|error` > `.toast__message`, `.toast__action`, `.toast__close`, drawn by `base.css` on the `--ui-*` tokens.
