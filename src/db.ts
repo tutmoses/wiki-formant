@@ -1,7 +1,16 @@
 // db.ts — the pool settings every app here hands to `pg`, and the config its prisma.config.ts hands the Prisma CLI.
 //
 // It is a value, not a client: the app still owns `new pg.Pool(...)`, the adapter and
-// the globalThis cache, so this imports nothing.
+// the globalThis cache, so this imports no driver.
+
+import { SUPABASE_CA } from './supabase-ca.js';
+
+/**
+ * The `ssl` option for any `pg` client or pool on a Supabase database: encrypted, and
+ * refused unless the certificate is Supabase's. `pg` uses no TLS at all without one, so
+ * every connection names it. `pgPoolConfig` already does.
+ */
+export const pgSsl = { ca: SUPABASE_CA };
 
 /** The options `new pg.Pool()` takes, for the fields set here. */
 export interface PgPoolConfig {
@@ -9,6 +18,7 @@ export interface PgPoolConfig {
   max: number;
   idleTimeoutMillis: number;
   connectionTimeoutMillis: number;
+  ssl: { ca: string };
 }
 
 /**
@@ -31,6 +41,7 @@ export function pgPoolConfig(url: string | undefined): PgPoolConfig {
     idleTimeoutMillis: 20_000,
     // The acquire timeout, despite the message it fails with.
     connectionTimeoutMillis: 30_000,
+    ssl: pgSsl,
   };
 }
 

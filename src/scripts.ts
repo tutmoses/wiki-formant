@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { pgSsl } from './db.js';
 import { wikiStore, type SaveInput, type WikiPageRow, type WikiStore } from './store.js';
 import { bump, type ChangeType } from './versioning.js';
 import { validateLinkGroups, validateReferenceItems } from './validation.js';
@@ -99,7 +100,7 @@ export async function withClient<T>(fn: (client: ScriptClient) => Promise<T>, { 
   if (!connectionString) throw new Error('no DATABASE_URL in the environment or ./.env');
   const { default: pg } = (await import('pg' as string)) as { default: { Pool: new (o: object) => { connect(): Promise<PoolClient>; end(): Promise<void> } } };
   type PoolClient = ScriptClient & { release(): void };
-  const pool = new pg.Pool({ connectionString, max: 1, ssl: { rejectUnauthorized: false } });
+  const pool = new pg.Pool({ connectionString, max: 1, ssl: pgSsl });
   const client = await pool.connect();
   let wrote = false;
   const query = client.query.bind(client);

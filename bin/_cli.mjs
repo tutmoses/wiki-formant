@@ -1,6 +1,8 @@
 // bin/_cli.mjs – what the bins share: reading a flag, and a client on the app's
 // database.
 
+import { pgSsl } from '../dist/db.js';
+
 const argv = process.argv.slice(2);
 
 /** The value after `name`, or undefined. */
@@ -32,7 +34,7 @@ export async function connect({ direct = false, ...options } = {}) {
   if (!connectionString) throw new Error(`no ${direct ? 'DIRECT_URL or DATABASE_URL' : 'DATABASE_URL'} in the environment or ./.env`);
   // Imported once a URL is known: `pg` is the app's, not this package's.
   const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString, ...options });
+  const client = new pg.Client({ connectionString, ssl: pgSsl, ...options });
   await client.connect();
   return client;
 }

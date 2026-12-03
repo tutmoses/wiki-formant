@@ -38,7 +38,7 @@ if (!table || !/^([a-z_][a-z0-9_]*|"[A-Za-z_][A-Za-z0-9_]*")$/.test(table)) {
 }
 
 // A bad route hangs rather than erroring without a connect timeout.
-const client = await connect({ direct: true, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15000 }).catch(e => {
+const client = await connect({ direct: true, connectionTimeoutMillis: 15000 }).catch(e => {
   console.error(e.message);
   process.exit(1);
 });
