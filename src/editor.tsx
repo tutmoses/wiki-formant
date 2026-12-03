@@ -24,13 +24,10 @@
 
 import StarterKit from '@tiptap/starter-kit';
 import TiptapLink from '@tiptap/extension-link';
-import TextStyle from '@tiptap/extension-text-style';
+import { TextStyle } from '@tiptap/extension-text-style';
 import TiptapImage from '@tiptap/extension-image';
-import TiptapTable from '@tiptap/extension-table';
-import TiptapTableRow from '@tiptap/extension-table-row';
-import TiptapTableCell from '@tiptap/extension-table-cell';
-import TiptapTableHeader from '@tiptap/extension-table-header';
-import Placeholder from '@tiptap/extension-placeholder';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { Placeholder } from '@tiptap/extensions';
 import { useEditor } from '@tiptap/react';
 import { Editor as TiptapEditor, Node as TiptapNode, type AnyExtension, type Editor } from '@tiptap/core';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
@@ -104,9 +101,7 @@ function cleanPastedHtml(html: string): string {
  */
 export const wikiLink = TiptapLink.extend({
   addAttributes() {
-    return Object.fromEntries(
-      Object.entries(this.parent?.() ?? {}).filter(([name]) => name !== 'target' && name !== 'rel'),
-    );
+    return Object.fromEntries(Object.entries(this.parent?.() ?? {}).filter(([name]) => name === 'href' || name === 'class'));
   },
 }).configure({ openOnClick: false, HTMLAttributes: { class: 'link', target: null, rel: null } });
 
@@ -163,25 +158,26 @@ export interface WikiEditorExtensionOptions {
  *
  * `codeBlock: false` on StarterKit is load-bearing: the consumer registers its
  * own via `createCodeBlock`, and leaving StarterKit's in place would give the
- * schema two nodes claiming the same name. Headings stop at h2 — the page title
- * is the only h1 a wiki page has.
+ * schema two nodes claiming the same name. `link: false` is the same rule for
+ * `wikiLink`, and `trailingNode: false` keeps an empty last paragraph out of
+ * stored HTML. Headings stop at h2 — the page title is the only h1 a wiki page has.
  */
 function wikiEditorExtensions({
   placeholder = '',
   nodes = [],
 }: WikiEditorExtensionOptions = {}): AnyExtension[] {
   return [
-    StarterKit.configure({ heading: { levels: [2, 3, 4] }, codeBlock: false }),
+    StarterKit.configure({ heading: { levels: [2, 3, 4] }, codeBlock: false, link: false, underline: false, trailingNode: false }),
     wikiLink,
     TiptapImage.configure({
       inline: false,
       allowBase64: true,
       HTMLAttributes: { class: 'rounded-lg max-w-full' },
     }),
-    TiptapTable.configure({ resizable: false, HTMLAttributes: { class: 'tiptap-table' } }),
-    TiptapTableRow,
-    TiptapTableCell.configure({ HTMLAttributes: { class: 'p-2' } }),
-    TiptapTableHeader.configure({ HTMLAttributes: { class: 'p-2 font-semibold bg-surface-1' } }),
+    Table.configure({ resizable: false, HTMLAttributes: { class: 'tiptap-table' } }),
+    TableRow,
+    TableCell.configure({ HTMLAttributes: { class: 'p-2' } }),
+    TableHeader.configure({ HTMLAttributes: { class: 'p-2 font-semibold bg-surface-1' } }),
     ...nodes,
     Placeholder.configure({ placeholder }),
   ] as AnyExtension[];
@@ -661,6 +657,9 @@ export function uploadImageTo(endpoint: string): (file: File) => Promise<string>
 export type UploadState = { status: 'idle' } | { status: 'uploading' } | { status: 'failed'; error: string };
 const UPLOAD_IDLE: UploadState = { status: 'idle' };
 
+/** A value loaded into an editor is not an edit, so it reports none. */
+const SILENT = { emitUpdate: false };
+
 export interface WikiEditorOptions {
   value: string;
   onChange: (html: string) => void;
@@ -702,8 +701,8 @@ export function useWikiEditor({
   const initialValueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   // The timer of an edit made and not yet reported, or null when every edit
-  // has been. `onUpdate` fires for edits only, never for the `setContent` that
-  // loads the stored value.
+  // has been. `onUpdate` fires for edits only: every `setContent` that loads a
+  // value passes `SILENT`.
   const pendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Written AFTER render, not during: a ref mutated mid-render can tear under
@@ -742,9 +741,11 @@ export function useWikiEditor({
       onChangeRef.current(editor.getHTML());
     },
     immediatelyRender: false,
+    // An app's own toolbar buttons read `editor.isActive` as they render.
+    shouldRerenderOnTransaction: true,
     onCreate: ({ editor }) => {
       if (initialValueRef.current) {
-        queueMicrotask(() => editor.commands.setContent(initialValueRef.current));
+        queueMicrotask(() => editor.commands.setContent(initialValueRef.current, SILENT));
       }
     },
   });
@@ -756,7 +757,7 @@ export function useWikiEditor({
   // Accept an outside change, but never while the author is typing into it.
   useEffect(() => {
     if (!editor || editor.isFocused) return;
-    if (editor.getHTML() !== value) editor.commands.setContent(value);
+    if (editor.getHTML() !== value) editor.commands.setContent(value, SILENT);
   }, [value, editor]);
 
   const handleFileChange = useCallback(
@@ -855,6 +856,10 @@ export function WikiLine({ as: Tag, value, onChange, placeholder, marks = [], cl
           strike: false,
           dropcursor: false,
           gapcursor: false,
+          link: false,
+          underline: false,
+          listKeymap: false,
+          trailingNode: false,
           ...(has('bold') ? {} : { bold: false }),
           ...(has('italic') ? {} : { italic: false }),
           ...(has('code') ? {} : { code: false }),
@@ -875,7 +880,7 @@ export function WikiLine({ as: Tag, value, onChange, placeholder, marks = [], cl
 
   // Take a change from outside, never one the field itself just reported.
   useEffect(() => {
-    if (editor && !editor.isFocused && out(editor) !== value) editor.commands.setContent(content(value));
+    if (editor && !editor.isFocused && out(editor) !== value) editor.commands.setContent(content(value), SILENT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, value]);
 

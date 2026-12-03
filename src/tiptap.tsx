@@ -67,8 +67,15 @@ const createIframe = (hosts: readonly string[]) =>
 
 // ---- youtube ----------------------------------------------------------------
 
-/** The stock extension plus the paste rule it does not ship with. */
+/**
+ * The stock extension plus the paste rule it does not ship with. A stored
+ * address is kept as it is: the stock parser rebuilds it, which would move a
+ * youtube-nocookie.com player to youtube.com on the page's next save.
+ */
 const YouTube = TiptapYoutube.extend({
+  addAttributes() {
+    return { ...this.parent?.(), src: { default: null } };
+  },
   addPasteRules() {
     return [
       {
@@ -348,7 +355,7 @@ export function createCodeBlock({
           )}
         </div>
         <pre>
-          <NodeViewContent as="code" className={`language-${lang}`} />
+          <NodeViewContent<'code'> as="code" className={`language-${lang}`} />
         </pre>
       </NodeViewWrapper>
     );
@@ -422,7 +429,7 @@ export function createTabs({
     updateAttributes,
   }: {
     node: any;
-    getPos: () => number;
+    getPos: () => number | undefined;
     editor: Editor;
     updateAttributes: (attrs: Record<string, any>) => void;
   }) {
@@ -432,27 +439,34 @@ export function createTabs({
 
     // Positions are walked from the group's own start rather than cached: every
     // edit inside a tab shifts every position after it.
+    // Undefined once the group has left the document.
     const posOf = (index: number) => {
-      let pos = getPos() + 1;
+      const start = getPos();
+      if (start === undefined) return undefined;
+      let pos = start + 1;
       for (let i = 0; i < index; i++) pos += tabs[i].nodeSize;
       return pos;
     };
 
-    const addTab = () =>
+    const addTab = () => {
+      const end = posOf(tabs.length);
+      if (end === undefined) return;
       editor
         .chain()
         .focus()
-        .insertContentAt(getPos() + node.nodeSize - 1, {
+        .insertContentAt(end, {
           type: 'tabItem',
           attrs: { title: tabLabel(tabs.length + 1) },
           content: [{ type: 'paragraph' }],
         })
         .run();
+    };
 
     const removeTab = (index: number) => {
       // `tabItem+` means the last tab cannot be removed.
       if (tabs.length <= 1) return;
       const pos = posOf(index);
+      if (pos === undefined) return;
       editor.chain().focus().deleteRange({ from: pos, to: pos + tabs[index].nodeSize }).run();
       // The open tab stays open: removing one before it moves it down a place.
       const at = Math.min(activeTab, tabs.length - 1);
@@ -461,8 +475,10 @@ export function createTabs({
     };
 
     const renameTab = (index: number, title: string) => {
+      const pos = posOf(index);
+      if (pos === undefined) return;
       const { tr } = editor.state;
-      tr.setNodeMarkup(posOf(index), undefined, { title });
+      tr.setNodeMarkup(pos, undefined, { title });
       editor.view.dispatch(tr);
     };
 
