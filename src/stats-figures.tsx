@@ -55,16 +55,16 @@ interface Figure {
 
 /**
  * The segment's visitors, people unless the segment is agents or all, and what they
- * did. Among people the engaged lead, since a crawler that runs scripts counts
- * as a person and never engages. They and the bounce rate are
- * drawn from the day engagement was first counted: before it is nothing, not
- * days of no one engaging, and time on page from the day it was first reported.
+ * did. Among people the engaged come second, so the page opens on a different
+ * figure from the engaged segment's. They and the bounce rate are drawn from the
+ * day engagement was first counted: before it is nothing, not days of no one
+ * engaging, and time on page from the day it was first reported.
  */
 const figuresOf = ({ previous: p, ...d }: Digest, people: boolean): Figure[] => [
+  { label: 'Unique visitors', value: count(d.visitors), delta: change(d.visitors, p.visitors), day: r => r.visitors },
   ...(people
     ? [{ label: 'Engaged visitors', value: count(d.engaged), delta: change(d.engaged, p.engaged), day: (r: DigestDay) => r.engaged, from: d.engaged_from ?? '9999' }]
     : []),
-  { label: 'Unique visitors', value: count(d.visitors), delta: change(d.visitors, p.visitors), day: r => r.visitors },
   { label: 'Page views', value: count(d.pageviews), delta: change(d.pageviews, p.pageviews), day: r => r.pageviews },
   {
     label: 'Views per visit',

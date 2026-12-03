@@ -817,7 +817,7 @@ return (
 - `gate.signedIn(cookie)` is a page's check and `gate.allows(request)` a write route's.
 - `statsQuery` reads `?days=` (1, 7, 30, 90, 365 or all) and the narrowings `?segment=`, `?page=`, `?entry=`, `?source=`, `?country=`, `?device=`, which stack and recount every figure from the visits that pass.
 - `?segment=engaged` is the visitors who engaged, with every visit of theirs; `?segment=agents` is the agents, each one's day a visit and its requests that visit's views, and `visitors` the agents; `?segment=all` is people and agents together, each counted as its own segment counts it. The page switches between people, engaged, agents and all beside the windows, so its one Visitors figure and every other reads for each: the bounce rate of engaged visitors, an agent's views per visit. The segment is the switch, never a chip.
-- Engaged visitors lead the figures. Each headline figure shows its change from the window before (`.stats-delta[data-better]`) and charts on press. A narrowed page over `ViewDay` totals starts at `counted_from` and says so.
+- Unique visitors lead the figures, and among people engaged visitors follow. Each headline figure shows its change from the window before (`.stats-delta[data-better]`) and charts on press. A narrowed page over `ViewDay` totals starts at `counted_from` and says so.
 
 ## ROLA sign-in
 
