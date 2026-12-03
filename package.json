@@ -1,6 +1,6 @@
 {
   "name": "wiki-formant",
-  "version": "0.155.1",
+  "version": "0.155.2",
   "description": "The portable half of a wiki: derived taxonomy and facet controls, a version-negotiating MCP transport, markdown twins, block rendering, a rich-text editor engine, conditional-GET plumbing, and the headers and CSP every origin sends.",
   "type": "module",
   "license": "MIT",
@@ -357,14 +357,13 @@
     "@tiptap/react": "^2.27.3",
     "@tiptap/starter-kit": "^2.27.3",
     "fast-diff": "^1.3.0",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "lightweight-charts": "^5.2.1",
     "sanitize-html": "^2.17.7"
   },
   "devDependencies": {
     "@radixdlt/radix-dapp-toolkit": "^2.3.0",
     "@radixdlt/rola": "^2.1.0",
-    "@types/katex": "^0.16.8",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
