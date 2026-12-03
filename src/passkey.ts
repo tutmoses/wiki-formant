@@ -27,7 +27,7 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 
-import type { Sql } from './analytics.js';
+import { PASSKEY_COOKIE, type Sql } from './analytics.js';
 import { SIGN_IN_UNAVAILABLE } from './http.js';
 import { clientKey, rateLimit, rateLimitedResponse } from './rate-limit.js';
 
@@ -81,7 +81,7 @@ export interface PasskeyGateOptions {
   sql: Sql;
   /** The name the browser shows when it offers to save the passkey. */
   rpName: string;
-  /** Default `passkey_session`. */
+  /** Default `PASSKEY_COOKIE`, whose holder's visits the analytics leave out. */
   cookie?: string;
   /** How long a sign-in lasts. Default 90 days. */
   sessionDays?: number;
@@ -110,7 +110,7 @@ export interface PasskeyGate {
 /** Any request that fails is told only that it failed. */
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
-export function createPasskeyGate({ sql, rpName, cookie = 'passkey_session', sessionDays = 90 }: PasskeyGateOptions): PasskeyGate {
+export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE, sessionDays = 90 }: PasskeyGateOptions): PasskeyGate {
   const setCookie = (value: string, maxAge: number, secure: boolean) => {
     const attrs = [`${cookie}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
     if (secure) attrs.push('Secure');

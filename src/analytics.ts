@@ -50,6 +50,9 @@ export type Sql = (query: string, ...values: unknown[]) => Promise<unknown>;
 const KEEP_DAYS = 400;
 const DAY_MS = 86_400_000;
 
+/** The session cookie of `wiki-formant/passkey`, whose holder is the site's own: their beacons are not counted. */
+export const PASSKEY_COOKIE = 'passkey_session';
+
 /** A script that runs a page's JavaScript and says what it is. */
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|prerender|preview/i;
 
@@ -303,6 +306,8 @@ export interface CollectOptions {
 // stops one address filling a site's figures.
 const BEACONS: RateLimitOptions = { capacity: 30, refillPerSec: 0.5 };
 
+const SIGNED_IN = new RegExp(`(?:^|;\\s*)${PASSKEY_COOKIE}=[^;]`);
+
 /**
  * The whole beacon route: `export const POST = (r: Request) => collect(r, { sql, defer: after })`.
  * Answers 204 whatever happens, before anything is written, so a reader never waits on it.
@@ -310,7 +315,7 @@ const BEACONS: RateLimitOptions = { capacity: 30, refillPerSec: 0.5 };
 async function collect(request: Request, { sql, defer, site, rateLimit: limit = BEACONS, reserved }: CollectOptions): Promise<Response> {
   const done = new Response(null, { status: 204 });
   const { headers } = request;
-  if (BOT.test(headers.get('user-agent') ?? '') || !rateLimit(clientKey('beacon', headers), limit).ok) return done;
+  if (BOT.test(headers.get('user-agent') ?? '') || SIGNED_IN.test(headers.get('cookie') ?? '') || !rateLimit(clientKey('beacon', headers), limit).ok) return done;
 
   const body = (await request.json().catch(() => null)) as Partial<Beacon> | null;
   const raw = typeof body?.path === 'string' ? body.path : null;
@@ -368,17 +373,23 @@ export const count = (n: number) => n.toLocaleString('en');
 
 /**
  * A referrer that sent this many visitors in the window, not one of whom read a
- * second page, is a crawler naming a site it never came from: aocr.org sent
- * radix.wiki 319 one-page visitors in a month while Google's bounced four in five.
+ * second page or engaged with the first, is a crawler naming a site it never
+ * came from, and its visits are left out: aocr.org sent radix.wiki 319 one-page
+ * visitors in a month while Google's bounced four in five.
  */
 const BOT_VISITORS = 20;
-const BOT_SOURCE = '(bot)';
 
-/** A visit's source: its first view's, or `(bot)` where that source is among `bots`. */
-const visitSource = (s: string) => {
-  const first = '(array_agg(source ORDER BY at, id))[1]';
-  return `CASE WHEN ${first} IN (SELECT source FROM bots${s}) THEN '${BOT_SOURCE}' ELSE ${first} END`;
-};
+/** A visit's source: its first view's. */
+const VISIT_SOURCE = '(array_agg(source ORDER BY at, id))[1]';
+
+/** A source as a list names it: X's own hosts are the `x` its tagged links carry. */
+const sourceName = (source: string) => `CASE WHEN ${source} IN ('t.co', 'x.com', 'twitter.com') THEN 'x' ELSE ${source} END`;
+
+/**
+ * User agents of the programs that test and rank MCP servers. They search for
+ * the same stock words on every server, so what they ask names no gap.
+ */
+const PROBES = ['measurement', 'probe', 'agent-index', 'registry', 'directory', 'verifier'];
 
 /**
  * Each filter as a test on one visit in the window suffixed `s`. A page,
@@ -390,7 +401,7 @@ const VISIT_TEST: Record<keyof StatsFilter, (value: string, s: string) => string
   segment: (v, s) => `(${v} = 'all' OR ${v} = 'engaged' AND visitor IN (SELECT visitor FROM viewed${s} WHERE engaged))`,
   page: v => `bool_or(path = ${v})`,
   entry: v => `(array_agg(path ORDER BY at, id))[1] = ${v}`,
-  source: (v, s) => `coalesce(${visitSource(s)}, '(none)') = ${v}`,
+  source: v => `coalesce(${sourceName(VISIT_SOURCE)}, '(none)') = ${v}`,
   country: v => `bool_or(country = ${v})`,
   device: v => `bool_or(device = ${v})`,
 };
@@ -478,8 +489,8 @@ export interface Digest {
   visits: number;
   /**
    * Percent of visits that bounced: saw one page and never engaged with it,
-   * the complement of `engaged`. Over the site's own visits, since `ViewDay`
-   * keeps no engagement; null with none. Compared with the window before as
+   * the complement of `engaged`. Over the visits since the site first counted
+   * engagement, before which every one-page visit would be a bounce; null with none. Compared with the window before as
    * `engaged` is.
    */
   bounce_rate: number | null;
@@ -518,7 +529,7 @@ export interface Digest {
   engaged_from: string | null;
   /** The first UTC day, in this window or the one before, with a view that reported its time; null with none. */
   timed_from: string | null;
-  /** `(bot)` stands for each referrer `BOT_VISITORS` takes for a crawler's. */
+  /** X's own hosts count as `x`. */
   top_sources: Ranked<'source', 'visitors'>;
   top_pages: Ranked<'page', 'visitors'>;
   entry_pages: Ranked<'page', 'visitors'>;
@@ -580,6 +591,7 @@ export async function digest(
   const day = (at: string) => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
   /** The site's own agents, as a test on a user agent. */
   const own = $(ownAgents.map(a => `%${a}%`));
+  const probes = $(PROBES.map(a => `%${a}%`));
   const ours = (ua = `props->>'ua'`) => `coalesce(${ua}, '') ILIKE ANY(${own}::text[])`;
 
   /**
@@ -594,7 +606,7 @@ export async function digest(
     return `(SELECT query, count(*) AS events FROM (
         SELECT props, visitor, props->>${prop} AS query,
           lead(props->>${prop}) OVER typed AS next, lead(at) OVER typed - at AS after
-        FROM e WHERE name = ${$(g.event)} AND props->>${prop} IS NOT NULL AND NOT ${ours()}
+        FROM e WHERE name = ${$(g.event)} AND props->>${prop} IS NOT NULL AND NOT ${ours()} AND NOT coalesce(props->>'ua', '') ILIKE ANY(${probes}::text[])
         WINDOW typed AS (PARTITION BY visitor ORDER BY at)
       ) s
       WHERE props @> ${$(JSON.stringify(g.where ?? {}))}::jsonb AND char_length(query) > 1
@@ -622,18 +634,19 @@ export async function digest(
     ), numbered${s} AS (
       SELECT *, sum(starts) OVER (PARTITION BY visitor ORDER BY at, id) AS visit FROM marked${s}
     ), bots${s} AS (
-      SELECT source FROM (SELECT visitor, (array_agg(source ORDER BY at, id))[1] AS source, count(*) AS views FROM numbered${s} GROUP BY visitor, visit) f
-      WHERE source IS NOT NULL GROUP BY 1 HAVING count(DISTINCT visitor) >= ${BOT_VISITORS} AND max(views) = 1
+      SELECT source FROM (SELECT visitor, ${VISIT_SOURCE} AS source, count(*) AS views, bool_or(engaged) AS engaged FROM numbered${s} GROUP BY visitor, visit) f
+      WHERE source IS NOT NULL GROUP BY 1 HAVING count(DISTINCT visitor) >= ${BOT_VISITORS} AND max(views) = 1 AND NOT bool_or(engaged)
     ), ag${s} AS (
       SELECT visitor, day, hits, entry, tools, ${agentName('bot', 'ua')} AS agent FROM "AgentDay"
       WHERE "siteId" = $1 AND ${days} AND NOT ${ours('ua')}${agentTests.map(t => ` AND ${t}`).join('')}
     ), visits${s} AS (
       SELECT visitor, visit, min(at) AS at, count(*) AS views, count(*) = 1 AND NOT bool_or(engaged) AS bounced,
-        (array_agg(path ORDER BY at, id))[1] AS entry, ${visitSource(s)} AS source
-      FROM numbered${s} GROUP BY visitor, visit${tests.length ? ` HAVING ${tests.map(t => t(s)).join(' AND ')}` : ''}
+        (array_agg(path ORDER BY at, id))[1] AS entry, ${VISIT_SOURCE} AS source
+      FROM numbered${s} GROUP BY visitor, visit
+      HAVING ${[`(${VISIT_SOURCE} IN (SELECT source FROM bots${s})) IS NOT TRUE`, ...tests.map(t => t(s))].join(' AND ')}
       ${withAgents ? `UNION ALL SELECT visitor, 0, day::timestamp AT TIME ZONE 'UTC', hits, hits = 1, entry, NULL FROM ag${s}` : ''}
     ), v${s} AS (
-      ${tests.length ? `SELECT n.id, n.path, n.source, n.country, n.device, n.visitor, n.engaged, n.seconds, n.at FROM numbered${s} n JOIN visits${s} USING (visitor, visit)` : `SELECT * FROM viewed${s}`}
+      SELECT n.id, n.path, n.source, n.country, n.device, n.visitor, n.engaged, n.seconds, n.at FROM numbered${s} n JOIN visits${s} USING (visitor, visit)
     ), e${s} AS (
       SELECT name, props, visitor, "createdAt" AS at FROM "Event" WHERE "siteId" = $1 AND ${at}
       ${tests.length ? `AND (visitor IN (SELECT visitor FROM v${s}) OR visitor IN (SELECT visitor FROM ag${s}))` : ''}
@@ -664,14 +677,15 @@ export async function digest(
       'engaged', ${engagement(s, `(SELECT count(DISTINCT visitor) FROM v${s} WHERE engaged)`)},
       'pageviews', (SELECT coalesce(sum(views), 0) FROM visits${s}) + (SELECT pageviews FROM archived${s}),
       'visits', (SELECT count(*) FROM visits${s}) + (SELECT visits FROM archived${s}),
-      'bounce_rate', ${engagement(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s})`)},
+      'bounce_rate', ${engagement(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s}
+        WHERE visit = 0 OR at >= (SELECT min("createdAt") FROM "View" WHERE "siteId" = $1 AND engaged))`)},
       'seconds', ${timing(s, `(SELECT ${median} FROM v${s})`)},
       'agents', (SELECT count(DISTINCT visitor) FROM ag${s})`;
 
   const [row] = (await sql(
     `WITH ${chain('', 0)}, ${chain('_p', 1)}, src AS (
-      SELECT coalesce(source, '(none)') AS source, count(DISTINCT visitor) AS visitors FROM visits WHERE visit > 0 GROUP BY 1
-      UNION ALL SELECT key, value::int FROM a, jsonb_each_text(a.sources)
+      SELECT coalesce(${sourceName('source')}, '(none)') AS source, count(DISTINCT visitor) AS visitors FROM visits WHERE visit > 0 GROUP BY 1
+      UNION ALL SELECT ${sourceName('key')}, value::int FROM a, jsonb_each_text(a.sources)
     )
     SELECT json_build_object(
       ${headline('')},

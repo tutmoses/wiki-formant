@@ -783,8 +783,8 @@ export const POST = viewRoute();
 
 - `createTracker` records only on a Vercel production deployment unless `enabled` says otherwise. A beacon naming an event the server records is dropped: the tracker's own, and those an app records with `trackEvent`, which it lists as `events` and which `trackEvent` is then typed to. `trackMcpCall` fits `McpServerConfig.onCall`; `trackSearch` normalises a query and drops an empty one; `recordEvent` is the undeferred write.
 - A proxy reaches the tracker through a dynamic `import()` inside `event.waitUntil`, since it imports the database client.
-- `digest(sql, { days })` is the site as one JSON object: people, engaged people, agents, views, visits, bounce rate, median time on page, sources, pages, countries, devices, by day, agents by name, MCP calls, every search people made, every `search_wiki` query agents made, the searches of either that found nothing, and agents' `send_feedback` reports. A search its visitor went on typing within five minutes is left out, as is any of one character. A visit is a run of views with no gap over 30 minutes; a bounce is a one-view visit its reader never engaged with. Agents are counted beside people, never among them: the ranked lists are people's. `ownAgents` leaves the site's own out. A multi-tenant app passes `site`.
-- A browser under automation (`navigator.webdriver`) sends no beacon.
+- `digest(sql, { days })` is the site as one JSON object: people, engaged people, agents, views, visits, bounce rate, median time on page, sources, pages, countries, devices, by day, agents by name, MCP calls, every search people made, every `search_wiki` query agents made, the searches of either that found nothing, and agents' `send_feedback` reports. A search its visitor went on typing within five minutes is left out, as is any of one character. A visit is a run of views with no gap over 30 minutes; a bounce is a one-view visit its reader never engaged with. Agents are counted beside people, never among them: the ranked lists are people's. `ownAgents` leaves the site's own out, and the searches leave out the programs that test MCP servers. A referrer whose twenty or more visitors all read one page and never engaged is a crawler, and its visits are not counted. A multi-tenant app passes `site`.
+- A browser under automation (`navigator.webdriver`) sends no beacon, and one signed in through `wiki-formant/passkey` is not counted.
 
 ## Passkeys and the stats page
 
@@ -812,7 +812,7 @@ return (
 - `gate.signedIn(cookie)` is a page's check and `gate.allows(request)` a write route's.
 - `statsQuery` reads `?days=` (1, 7, 30, 90, 365 or all) and the narrowings `?segment=`, `?page=`, `?entry=`, `?source=`, `?country=`, `?device=`, which stack and recount every figure from the visits that pass.
 - `?segment=engaged` is the visitors who engaged, with every visit of theirs; `?segment=agents` is the agents, each one's day a visit and its requests that visit's views, and `visitors` the agents; `?segment=all` is people and agents together, each counted as its own segment counts it. The page switches between people, engaged, agents and all beside the windows, so its one Visitors figure and every other reads for each: the bounce rate of engaged visitors, an agent's views per visit. The segment is the switch, never a chip.
-- Each headline figure shows its change from the window before (`.stats-delta[data-better]`) and charts on press. A narrowed page over `ViewDay` totals starts at `counted_from` and says so.
+- Engaged visitors lead the figures. Each headline figure shows its change from the window before (`.stats-delta[data-better]`) and charts on press. A narrowed page over `ViewDay` totals starts at `counted_from` and says so.
 
 ## ROLA sign-in
 
