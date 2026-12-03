@@ -53,7 +53,7 @@ jobs:
 
     steps:
       # The caller's repository: a reusable workflow runs in the caller's context.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Check whether the version actually changed
         id: check
@@ -78,7 +78,7 @@ jobs:
       - name: Install mcp-publisher
         if: steps.check.outputs.changed == 'true'
         env:
-          PUBLISHER_VERSION: v1.8.1
+          PUBLISHER_VERSION: v1.8.21
         run: |
           curl -fsSL -o publisher.tar.gz \
             "https://github.com/modelcontextprotocol/registry/releases/download/${PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
