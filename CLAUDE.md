@@ -8,4 +8,4 @@ Restated in every repo because a cloud session clones this repo alone and never 
 
 ## Versions
 
-A commit that changes `src/` bumps `package.json` in the same commit. `scripts/unshipped.sh` refuses a push whose `src/` differs from what npm serves under the current version; it runs as the pre-push hook (`npm install` wires `.githooks`) and again in CI. It compares against the commit npm's version was built from, so publishing locally before pushing is fine. Never push with `--no-verify` to get past it.
+One push is one release, and pushes are batched as an app's are (root `CLAUDE.md`): commits to `src/` leave the version alone, and the commit that ends the batch bumps `package.json` once. An app takes the release when that app is pushed, or sooner when it needs the new export. `scripts/unshipped.sh` refuses a push whose `src/` differs from what npm serves under the current version; it runs as the pre-push hook (`npm install` wires `.githooks`) and again in CI. It compares against the commit npm's version was built from, so publishing locally before pushing is fine. Never push with `--no-verify` to get past it.

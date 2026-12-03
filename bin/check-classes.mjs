@@ -197,6 +197,18 @@ for (const f of walk(SRC_DIR, '.tsx')) {
   });
 }
 
+// A composition hides in a `cn()` call as easily as in a literal, over as many lines.
+for (const f of walk(SRC_DIR, '.tsx')) {
+  const src = fs.readFileSync(f, 'utf8');
+  for (const call of src.matchAll(/\bcn\((?:[^()]|\([^()]*\))*\)/g)) {
+    for (const s of call[0].matchAll(/"([^"\n]*)"|'([^'\n]*)'/g)) {
+      const text = s[1] ?? s[2];
+      const n = text.split(/\s+/).filter(t => { const base = t.replace(/^[a-z-]+:/, '').replace(/^!/, ''); return (emitted.has(t) || emitted.has(base)) && !named.has(base); }).length;
+      if (n >= 3) compositions.push({ at: `${f}:${src.slice(0, call.index + s.index).split('\n').length}`, n, s: text });
+    }
+  }
+}
+
 const CHECK_COMPOSITIONS = process.argv.includes('--compositions');
 const CHECK_UNUSED = process.argv.includes('--unused');
 

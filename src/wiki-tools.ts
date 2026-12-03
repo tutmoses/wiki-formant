@@ -10,7 +10,8 @@
 // no two of them agree on.
 
 import { McpToolError, readArgs, withAdjustments, type McpTool } from './mcp.js';
-import { listEnvelope } from './pagination.js';
+import { listEnvelope, parsePagination } from './pagination.js';
+import { limitClient, rateLimitedResponse, type HeaderReader, type RateLimitOptions } from './rate-limit.js';
 import { CORPUS_BUDGET, sliceCorpus, type CorpusSection } from './corpus.js';
 import { isoDate } from './freshness.js';
 import { wikiPath, type WikiNode, type WikiTree } from './tree.js';
@@ -122,8 +123,52 @@ export async function searchWiki<B extends DiffBlock>(
   { tagPath, page = 1, size = 20 }: { tagPath?: string; page?: number; size?: number } = {},
 ): Promise<{ items: WikiRow[]; total: number; corrected?: string }> {
   if (offFor(o)(tagPath)) return { items: [], total: 0 };
-  const { items, total, corrected } = await o.store.search(query, { tagPath, skip: (page - 1) * size, take: size, content: true });
+  // Postgres refuses a NUL in text, and a URL can carry one.
+  const { items, total, corrected } = await o.store.search(query.replaceAll('\0', ''), { tagPath, skip: (page - 1) * size, take: size, content: true });
   return { items: items.map(rowFor(o)), total, ...(corrected ? { corrected } : {}) };
+}
+
+/** A page of search rows as `search_wiki` and the plain GET both answer it. */
+async function searchAnswer<B extends DiffBlock>(o: SearchOptions<B>, query: string, tagPath: string | undefined, page: number, size: number, report?: (results: number) => void) {
+  const { items, total, corrected } = await searchWiki(o, query, { tagPath, page, size });
+  // A miss under a tagPath says the section lacks it, not the site.
+  if (page === 1 && (total || !tagPath)) report?.(total);
+  return {
+    query,
+    ...(corrected ? { corrected } : {}),
+    ...listEnvelope(
+      items, total, page, size,
+      o.noMatch?.(query, tagPath)
+        ?? `Nothing matches "${query}"${tagPath ? ` under "${tagPath}"` : ''}. Search is keyword, not semantic: try one distinctive word${tagPath ? ', or drop the tagPath filter' : ''}, or call get_categories to see what ${o.noun} covers.`,
+    ),
+  };
+}
+
+type SearchOptions<B extends DiffBlock> = Pick<WikiToolsOptions<B>, 'store' | 'privateHidden' | 'url' | 'text' | 'metadata' | 'noun' | 'noMatch'>;
+
+/**
+ * `GET ?q=`, the plain twin of `search_wiki`: the same query, rows and envelope,
+ * with `tagPath`, `page` and `pageSize` read from the URL. Null when the URL
+ * asks no question, so the route goes on to what else it serves. `limit` is
+ * spent from the `wiki-search` bucket, which a search page spends too.
+ */
+export async function searchResponse<B extends DiffBlock>(
+  request: Request,
+  o: SearchOptions<B>,
+  { limit, track, headers }: {
+    limit: RateLimitOptions;
+    track: (headers: HeaderReader, query: string, results: number, surface: 'wiki') => void;
+    headers?: Record<string, string>;
+  },
+): Promise<Response | null> {
+  const params = new URL(request.url).searchParams;
+  const query = params.get('q')?.trim();
+  if (!query) return null;
+  const budget = limitClient('wiki-search', request.headers, limit);
+  if (!budget.ok) return rateLimitedResponse(budget.retryAfterSec);
+  const { page, pageSize } = parsePagination(params, { max: 50 });
+  const answer = await searchAnswer(o, query, params.get('tagPath') || undefined, page, pageSize, n => track(request.headers, query, n, 'wiki'));
+  return Response.json(answer, { headers: { 'Access-Control-Allow-Origin': '*', ...headers } });
 }
 
 export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): WikiTool[] {
@@ -209,18 +254,8 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
         const page = r.num('page', 1, 1, 100_000);
         const size = r.num('pageSize', 20, 1, 50);
         if (!query) throw new McpToolError('`query` is empty. Pass a keyword to search for, or call list_pages to enumerate a branch instead.');
-        const { items, total, corrected } = await searchWiki(o, query, { tagPath, page, size });
-        // A miss under a tagPath says the section lacks it, not the site.
-        if (page === 1 && ctx.request && (total || !tagPath)) o.onSearch?.(ctx.request, query, total);
-        return withAdjustments(r, {
-          query,
-          ...(corrected ? { corrected } : {}),
-          ...listEnvelope(
-            items, total, page, size,
-            o.noMatch?.(query, tagPath)
-              ?? `Nothing matches "${query}"${tagPath ? ` under "${tagPath}"` : ''}. Search is keyword, not semantic: try one distinctive word${tagPath ? ', or drop the tagPath filter' : ''}, or call get_categories to see what ${noun} covers.`,
-          ),
-        });
+        const { request } = ctx;
+        return withAdjustments(r, await searchAnswer(o, query, tagPath, page, size, request && (n => o.onSearch?.(request, query, n))));
       },
     },
     {

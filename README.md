@@ -107,14 +107,17 @@ A link carries `sort` only when it is not the category's default, so the bare ca
 
 ## Wiki read tools
 
-`wiki-formant/wiki-tools`: the read half of a wiki's MCP server: `search_wiki`, `get_page`, `get_pages`, `list_pages`, `get_categories`, `get_recent_changes`, `get_full_corpus` and `get_page_history`. `searchWiki` is the same rows for a plain-GET `?q=` and a search page.
+`wiki-formant/wiki-tools`: the read half of a wiki's MCP server: `search_wiki`, `get_page`, `get_pages`, `list_pages`, `get_categories`, `get_recent_changes`, `get_full_corpus` and `get_page_history`. `searchResponse` is `search_wiki` as a plain-GET `?q=`, and `searchWiki` its rows for a search page.
 
 ```ts
-import { wikiReadTools, searchWiki, type CorpusSection } from 'wiki-formant/wiki-tools';
+import { wikiReadTools, searchResponse, searchWiki, type CorpusSection } from 'wiki-formant/wiki-tools';
 
 const reading = { store, tree, url: (tagPath, slug) => `${SITE}/${tagPath}/${slug}`, text: extractText, noun: 'the Radix Wiki', corpusTitle: 'Radix Wiki' };
 const tools = [...wikiReadTools(reading), ...myOwnTools];
 const { items, total } = await searchWiki(reading, 'validators', { page: 1, size: 20 });
+// GET /api/wiki: null when the URL carries no `q`.
+const found = await searchResponse(request, reading, { limit: { capacity: 60, refillPerSec: 1 }, track: trackSearch });
+if (found) return found;
 ```
 
 - Every row carries `path`, which every read tool takes back, its `id` (what a `pageList` block takes), and `chars` where the text was read. A pasted URL resolves, with `pathPrefix` stripped; a miss names the nearest pages.
@@ -208,19 +211,21 @@ export const OPTIONS = () => mcpOptions();
 
 ```ts
 import { htmlToMarkdown, markdownDocument } from 'wiki-formant/markdown';
-import { markdownHeaders, cacheTagHeaders, VARY_ACCEPT } from 'wiki-formant/http';
+import { markdownResponse, cacheTagHeaders } from 'wiki-formant/http';
 
-return notModified(request, etag, lastModified) ?? new Response(
-  markdownDocument(
+// Rendered only when the client's copy is stale.
+return markdownResponse(
+  request,
+  { seed: [page.id, page.version, page.updatedAt], updated: page.updatedAt, headers: cacheTagHeaders(pageTag(path)) },
+  () => markdownDocument(
     { title: page.title, url, updated: page.updatedAt, lastVerified: page.lastVerifiedAt, license },
     blocksToMarkdown(page.content),
   ),
-  { headers: markdownHeaders(lastModified, { etag, noindex: true, extra: { ...VARY_ACCEPT, ...cacheTagHeaders(pageTag(path)) } }) },
 );
 ```
 
 - Tables convert first, ordered lists number per list, cell pipes are escaped, and a headerless table gets a header.
-- `noindex` is for a twin of an HTML page; a document with no HTML page (AGENTS.md) leaves it off.
+- `markdownResponse` is for a twin of an HTML page, which it marks `noindex`; a document with no HTML page (AGENTS.md) takes `markdownHeaders`.
 - `cacheTagHeaders(tags)` with the tags the save path revalidates, or the CDN holds a route handler's twin past every save. The same goes for `llms.txt`, a search index and a sitemap.
 - Next drops a rewrite destination's query string, so a twin rewrite carries the `.md` extension through to its destination.
 
@@ -272,12 +277,12 @@ What the app sets wins, and its `headers()` follow these. `contentSecurityPolicy
 ## Pagination, versioning and rate limits
 
 ```ts
-import { parsePagination, paginatedResponse, listEnvelope } from 'wiki-formant/pagination';
+import { parsePagination, listEnvelope } from 'wiki-formant/pagination';
 import { bump, parseVersion } from 'wiki-formant/versioning';
 import { limitClient, rateLimitedResponse } from 'wiki-formant/rate-limit';
 
-const { page, pageSize } = parsePagination(searchParams);            // page ≥ 1, pageSize 1–100
-return Response.json(paginatedResponse(items, total, page, pageSize)); // always carries totalPages
+const { page, pageSize } = parsePagination(searchParams);            // page 1–100,000, pageSize 1–100
+return Response.json(listEnvelope(rows, total, page, pageSize));        // { pages, total, hasMore, nextPage, … }
 
 bump(page.version, 'minor');                                           // tolerant of null or junk
 
@@ -285,7 +290,7 @@ const limit = limitClient('search', request.headers, { capacity: 30, refillPerSe
 if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 ```
 
-- `listEnvelope` is the shape every list tool answers with, its `note` on an empty page.
+- `listEnvelope` is the shape every listing answers with, tool or route, its `note` on an empty page.
 - `rateLimit` is an in-memory token bucket; `blockMs` blocks an abusive key outright across every bucket naming it. `cost` spends more than one token on a call, which is how `mcpResponse` charges a batch for each call it carries. `clientIp` reads `x-real-ip` first, then the leftmost `x-forwarded-for`. `MCP_RATE_LIMIT` is the MCP servers' budget.
 
 ## React

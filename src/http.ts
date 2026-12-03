@@ -145,6 +145,26 @@ export function markdownHeaders(
 }
 
 /**
+ * A page's markdown twin under validators of its own, or the 304 instead.
+ *
+ * `seed` is the page's revision (its id, version and dates); `render` runs only
+ * when the client's copy is stale, so a recrawl of an unchanged page costs no
+ * block resolve. The URL negotiates by Accept, so both answers carry `Vary`.
+ * `headers` takes the mount's cache tags and, where its edge window is not the
+ * default hour, its `Cache-Control`.
+ */
+export async function markdownResponse(
+  request: Request,
+  { seed, updated, headers: extra }: { seed: Parameters<typeof corpusEtag>[0]; updated?: Date | null; headers?: Record<string, string> },
+  render: () => Promise<string> | string,
+): Promise<Response> {
+  const etag = corpusEtag(seed);
+  const lastModified = updated?.toUTCString();
+  const headers = markdownHeaders(lastModified, { etag, noindex: true, extra: { ...VARY_ACCEPT, ...extra } });
+  return notModified(request, etag, lastModified, headers) ?? new Response(await render(), { headers });
+}
+
+/**
  * The tag that ties a route handler's response to the writes that change it.
  * Spread it into the response's headers, beside its `Cache-Control`.
  *
