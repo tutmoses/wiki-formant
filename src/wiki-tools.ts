@@ -264,7 +264,7 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
       annotations: READ,
       skill: { id: 'read', tags: ['read', 'content', 'article'] },
       description:
-        `One page of ${noun} in full: its text, version, update date and metadata. ` +
+        `One page of ${noun} in full, when you know its path: its text, version, update date and metadata. To find a path, call search_wiki or list_pages first. ` +
         'Address it by `path` ("tag/path/slug", exactly the `path` or `url` a listing returns), or by `tagPath` + `slug`; a category\'s own path reads its hub article. Not a title. ' +
         'For 2 to 20 pages call get_pages, one round trip rather than N. A miss names the nearest pages, so a wrong guess is fixed in one retry. ' +
         'A page\'s URL with `.md` appended is its markdown. ' +
@@ -290,7 +290,7 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
       title: `Read up to ${MAX_BATCH_PATHS} pages`,
       annotations: READ,
       description:
-        `Batch read: 1 to ${MAX_BATCH_PATHS} pages of ${noun} in full in one call, which is how to read search or listing results. ` +
+        `Batch read: 1 to ${MAX_BATCH_PATHS} pages of ${noun} in full in one call, which is how to read search or listing results; for a single page, get_page also takes a tag path and slug. ` +
         'Pass `paths` as the listings return them. Paths that do not exist come back in `missing` rather than failing the call, ' +
         `anything past ${MAX_BATCH_PATHS} in \`remaining\`, and pages past \`maxChars\` (default 250000) in \`omitted\` with their sizes.`,
       inputSchema: {
@@ -343,7 +343,7 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
       annotations: READ,
       skill: { id: 'list', tags: ['list', 'browse', 'categories'] },
       description:
-        `Browse ${noun} by tag path rather than by keyword: every page under a branch, newest first by default. ` +
+        `Browse ${noun} by tag path rather than by keyword: every page under a branch, newest first by default. It returns rows (path, title, snippet), not page text: read the pages you want with get_pages. ` +
         '`tagPath` matches the branch and everything beneath it; omit it to walk the whole wiki. Sort by title for an A–Z pass. ' +
         'Same rows as search_wiki, with `totalPages`, `hasMore` and `nextPage`. Defaults: page 1, pageSize 20 (max 100).',
       inputSchema: {
@@ -441,7 +441,7 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
       title: 'Whole corpus',
       annotations: READ,
       description:
-        `The whole of ${noun} as one text document, for bulk ingestion. ` +
+        `The whole of ${noun}, or one branch of it, as one text document, for bulk ingestion only; to read particular pages, use get_page or get_pages. ` +
         'Preflight first: sizeOnly=true returns the character count, a token estimate, the per-branch breakdown and the largest pages. ' +
         `Then pull it with \`maxChars\` (default ${CORPUS_BUDGET.default}, max ${CORPUS_BUDGET.max}), or one branch at a time with \`tagPath\`. ` +
         'Truncation is page-aligned: `truncated`, `omittedPages` and `nextSkip` say where to resume (pass skip=nextSkip). For a handful of pages get_pages is cheaper.',
