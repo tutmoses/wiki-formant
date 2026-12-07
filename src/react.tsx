@@ -22,12 +22,7 @@
 //      state on <html> before first paint. The hook keeps that attribute in
 //      sync afterwards, so CSS has one source of truth either side of hydration.
 
-import {
-  railBreakpointMismatch,
-  readRailFloating,
-  resolveSidebarOpen,
-  SIDEBAR_ATTRIBUTE,
-} from './sidebar.js';
+import { SIDEBAR_ATTRIBUTE, SIDEBAR_BREAKPOINT, SIDEBAR_KEY } from './sidebar.js';
 import { activateTabGroups, addCopyButtons, hydrateTweetEmbeds, onTweetResize, sizeTweetEmbed, sortTables, startBeacon } from './dom.js';
 import { comboboxAria, type ComboboxAria } from './combobox.js';
 import { EmptyState } from './empty-state.js';
@@ -59,21 +54,11 @@ import {
 
 // ---- collapse state ---------------------------------------------------------
 
-export interface SidebarOptions {
-  /**
-   * Where the reader's choice is remembered, in `localStorage`. Give each wiki
-   * its own key; they are different sites and may deserve different answers.
-   */
-  storageKey?: string;
-  /** Below this width (px) the rail defaults to closed. */
-  breakpoint?: number;
-}
-
 export interface SidebarState {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
-  /** True below `breakpoint`. Drives "close the rail after following a link". */
+  /** True below the breakpoint. Drives "close the rail after following a link". */
   isMobile: boolean;
   /**
    * False until the effect has read storage and matchMedia. Render the rail
@@ -83,9 +68,9 @@ export interface SidebarState {
   ready: boolean;
 }
 
-const readStored = (key: string): boolean | null => {
+const readStored = (): boolean | null => {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(SIDEBAR_KEY);
     return raw === null ? null : raw === '1';
   } catch {
     // Private browsing, or site data blocked. A rail that cannot remember is
@@ -94,16 +79,29 @@ const readStored = (key: string): boolean | null => {
   }
 };
 
+// ---- sharing that state across the layout -----------------------------------
+
+// The rail and the button that toggles it are rarely siblings — the button
+// usually lives in the header — so the state has to span them. A context is the
+// smallest thing that does, and it means a consumer needs no store of its own.
+
+const SidebarContext = createContext<SidebarState | null>(null);
+
+// The article's headings, which the layout that mounts the rail cannot read:
+// the page hands them up through `RailHeadings`. They are the ones the server
+// pass gave ids (`wiki-formant/headings`), so "on this page" scans no DOM, runs
+// no MutationObserver, and cannot list an anchor the article lacks.
+const RailHeadingsContext = createContext<{ headings: TocHeading[]; set: (headings: TocHeading[]) => void } | null>(null);
+
 /**
- * Collapse state for a wiki rail: remembered across loads, defaulted from the
- * viewport only when the reader has never chosen.
+ * Wrap the layout that contains both the rail and its toggle. It holds the
+ * rail's collapse state, remembered across loads and defaulted from the
+ * viewport only when the reader has never chosen, and the article's headings.
  *
  * The reader's choice outranks the breakpoint. Someone who collapses the rail
  * on a laptop and then narrows the window has still collapsed the rail.
  */
-function useCollapsibleSidebar(options: SidebarOptions = {}): SidebarState {
-  const { storageKey = 'wiki:sidebar', breakpoint = 1024 } = options;
-
+export function SidebarProvider({ children }: { children: ReactNode }) {
   // Start open on the server and on the first client paint. SSR has no viewport
   // and no storage, so any other guess is a guaranteed mismatch on some loads.
   const [open, setOpenState] = useState(true);
@@ -116,26 +114,27 @@ function useCollapsibleSidebar(options: SidebarOptions = {}): SidebarState {
   const chosen = useRef(false);
 
   useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const stored = readStored(storageKey);
+    const mql = window.matchMedia(`(max-width: ${SIDEBAR_BREAKPOINT - 1}px)`);
+    const stored = readStored();
 
     const apply = (matches: boolean) => {
       setViewport(matches ? 'mobile' : 'desktop');
-      // The breakpoint supplies a default, never an override.
-      setOpenState(current =>
-        resolveSidebarOpen({ chosen: chosen.current, current, stored, isMobile: matches }),
-      );
-      // The same number lives in the stylesheet, and must. Say so out loud the
-      // moment the two part, rather than leaving it to whoever next opens the
-      // rail on a phone. Development only: this is a wiring mistake, caught
-      // once at the desk, not a condition to watch for in production.
+      // The breakpoint supplies a default, never an override: a choice made
+      // outranks what storage remembers, which outranks the viewport.
+      setOpenState(current => (chosen.current ? current : stored ?? !matches));
+      // The breakpoint is known twice, here and in the stylesheet's media
+      // query, and neither can read the other. `--rail-floating: 1` inside that
+      // query opts a stylesheet into this check, so the two cannot part quietly.
+      // Development only: a wiring mistake, caught once at the desk.
       if (process.env.NODE_ENV !== 'production') {
-        const complaint = railBreakpointMismatch({
-          isMobile: matches,
-          floating: readRailFloating(),
-          breakpoint,
-        });
-        if (complaint) console.error(complaint);
+        const floating = getComputedStyle(document.documentElement).getPropertyValue('--rail-floating').trim();
+        if (floating && (floating === '1') !== matches) {
+          console.error(
+            `wiki-formant: the rail's breakpoint disagrees between CSS and JS. JS floats the rail below ${SIDEBAR_BREAKPOINT}px, ` +
+              `while --rail-floating says it ${floating === '1' ? 'should float' : 'should be a column'} at this width. ` +
+              `Set --rail-floating: 1 inside (max-width: ${SIDEBAR_BREAKPOINT - 1}px).`,
+          );
+        }
       }
     };
 
@@ -144,22 +143,17 @@ function useCollapsibleSidebar(options: SidebarOptions = {}): SidebarState {
     const handler = (e: MediaQueryListEvent) => apply(e.matches);
     mql.addEventListener('change', handler);
     return () => mql.removeEventListener('change', handler);
-  }, [storageKey, breakpoint]);
+  }, []);
 
-  const setOpen = useCallback(
-    (next: boolean) => {
-      chosen.current = true;
-      setOpenState(next);
-      try {
-        window.localStorage.setItem(storageKey, next ? '1' : '0');
-      } catch {
-        /* storage unavailable — the choice still holds for this page */
-      }
-    },
-    [storageKey],
-  );
-
-  const toggle = useCallback(() => setOpen(!open), [open, setOpen]);
+  const setOpen = useCallback((next: boolean) => {
+    chosen.current = true;
+    setOpenState(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
+    } catch {
+      /* storage unavailable — the choice still holds for this page */
+    }
+  }, []);
 
   // One source of truth either side of hydration: the boot script writes this
   // attribute before first paint, and once storage has been read the hook owns
@@ -172,30 +166,10 @@ function useCollapsibleSidebar(options: SidebarOptions = {}): SidebarState {
     document.documentElement.setAttribute(SIDEBAR_ATTRIBUTE, open ? 'open' : 'closed');
   }, [open, ready]);
 
-  return { open, setOpen, toggle, isMobile: viewport === 'mobile', ready };
-}
-
-// ---- sharing that state across the layout -----------------------------------
-
-// The rail and the button that toggles it are rarely siblings — the button
-// usually lives in the header — so the state has to span them. A context is the
-// smallest thing that does, and it means a consumer needs no store of its own.
-
-const SidebarContext = createContext<SidebarState | null>(null);
-
-export interface SidebarProviderProps extends SidebarOptions {
-  children: ReactNode;
-}
-
-// The article's headings, which the layout that mounts the rail cannot read:
-// the page hands them up through `RailHeadings`. They are the ones the server
-// pass gave ids (`wiki-formant/headings`), so "on this page" scans no DOM, runs
-// no MutationObserver, and cannot list an anchor the article lacks.
-const RailHeadingsContext = createContext<{ headings: TocHeading[]; set: (headings: TocHeading[]) => void } | null>(null);
-
-/** Wrap the layout that contains both the rail and its toggle. It holds the article's headings for the rail too. */
-export function SidebarProvider({ children, ...options }: SidebarProviderProps) {
-  const state = useCollapsibleSidebar(options);
+  const state = useMemo(
+    () => ({ open, setOpen, toggle: () => setOpen(!open), isMobile: viewport === 'mobile', ready }),
+    [open, setOpen, viewport, ready],
+  );
   const [headings, setHeadings] = useState<TocHeading[]>([]);
   const outline = useMemo(
     () => ({ headings, set: (next: TocHeading[]) => setHeadings(prev => (sameHeadings(prev, next) ? prev : next)) }),
@@ -239,79 +213,26 @@ export interface TocHeading {
   level: number;
 }
 
-export interface TocClassNames {
-  root?: string;
-  button?: string;
-  label?: string;
-  list?: string;
-  item?: string;
-  /** Applied alongside `item` on the section currently under the viewport top. */
-  itemActive?: string;
-}
+const sameHeadings = (a: TocHeading[], b: TocHeading[]): boolean =>
+  a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.text === b[i]!.text);
 
-export interface TableOfContentsProps {
-  /**
-   * The article's headings, with the ids the server gave them
-   * (`wiki-formant/headings`). Read from the article's source, never from the
-   * DOM: an id is a URL, and one minted in the browser is not the one the
-   * wiki published. Scroll-spy watches the rendered elements by these ids.
-   */
-  headings: TocHeading[];
-  /** The rail's `wiki-rail__*` classes, which `base.css` draws, unless given. */
-  classNames?: TocClassNames;
-  /** Rendered before the label. Receives the current expanded state. A chevron unless given. */
-  icon?: (expanded: boolean) => ReactNode;
-  label?: string;
-  /**
-   * CSS custom property holding the sticky header's height, used to place the
-   * scroll-spy line. `--rail-top`, the one the rail clears, unless given.
-   */
-  offsetVar?: string;
-  /** Fallback offset in px when `offsetVar` is unset or unparseable. */
+interface TocOptions {
+  /** Fallback offset in px when `--rail-top`, the sticky header's height the rail clears, is unset or unparseable. */
   offsetFallback?: number;
   /** Indent per heading level, in rem. Set 0 for a flat list, whose items then
    *  take their padding from the stylesheet: an inline `padding-left: 0` beat it. */
   indentRem?: number;
-  /** Rendered instead of nothing when the article has no headings. */
-  empty?: ReactNode;
 }
 
-/** The rail's own classes, which `base.css` draws: what a rail's "on this page" takes unless it is styled apart. */
-const RAIL_TOC_CLASSES: TocClassNames = {
-  root: 'wiki-rail__group',
-  button: 'wiki-rail__toc-btn',
-  label: 'wiki-rail__label',
-  list: 'wiki-rail__toc-list',
-  item: 'wiki-rail__toc-item',
-  itemActive: 'wiki-rail__toc-item--active',
-};
-
-/** A chevron, down while the list is open and right while it is folded. */
-const railChevron = (expanded: boolean) => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-    <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 18 6-6-6-6'} />
-  </svg>
-);
-
-const sameHeadings = (a: TocHeading[], b: TocHeading[]): boolean =>
-  a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.text === b[i]!.text);
-
 /**
- * An "on this page" list with scroll-spy: an IntersectionObserver tracks the
- * section under the viewport top, the earliest visible heading in document
- * order winning. A rail's comes from `Rail`, which reads the headings a page
- * handed up through `RailHeadings`.
+ * An "on this page" list with scroll-spy, in the rail's `wiki-rail__*` classes:
+ * an IntersectionObserver tracks the section under the viewport top, the
+ * earliest visible heading in document order winning. `headings` carry the
+ * ids the server gave them (`wiki-formant/headings`), never ids read from the
+ * DOM: an id is a URL, and one minted in the browser is not the one the wiki
+ * published.
  */
-function TableOfContents({
-  headings,
-  classNames = RAIL_TOC_CLASSES,
-  icon = railChevron,
-  label = 'On this page',
-  offsetVar = '--rail-top',
-  offsetFallback = 64,
-  indentRem = 0.75,
-  empty = null,
-}: TableOfContentsProps) {
+function TableOfContents({ headings, offsetFallback = 64, indentRem = 0.75 }: TocOptions & { headings: TocHeading[] }) {
   const [expanded, setExpanded] = useState(true);
   const [activeId, setActiveId] = useState('');
 
@@ -322,12 +243,10 @@ function TableOfContents({
 
     const styles = getComputedStyle(document.documentElement);
     const rem = parseFloat(styles.fontSize) || 16;
-    const raw = offsetVar ? styles.getPropertyValue(offsetVar).trim() : '';
+    const raw = styles.getPropertyValue('--rail-top').trim();
     // A custom property may be in rem or px; both appear across these wikis.
     const parsed = parseFloat(raw);
-    const offset = !raw || Number.isNaN(parsed)
-      ? offsetFallback
-      : raw.endsWith('rem') ? parsed * rem : parsed;
+    const offset = Number.isNaN(parsed) ? offsetFallback : raw.endsWith('rem') ? parsed * rem : parsed;
     const topOffset = Math.round(offset + rem * 0.5);
 
     const observer = new IntersectionObserver(
@@ -336,19 +255,10 @@ function TableOfContents({
           if (e.isIntersecting) visible.add(e.target.id);
           else visible.delete(e.target.id);
         }
-        if (!visible.size) return;
         // The earliest visible heading in document order is the section the
         // reader is in, not whichever entry fired last.
-        let bestId = '';
-        let bestIdx = Infinity;
-        for (const id of visible) {
-          const idx = order.get(id) ?? Infinity;
-          if (idx < bestIdx) {
-            bestIdx = idx;
-            bestId = id;
-          }
-        }
-        if (bestId) setActiveId(bestId);
+        const first = [...visible].sort((a, b) => order.get(a)! - order.get(b)!)[0];
+        if (first) setActiveId(first);
       },
       { rootMargin: `-${topOffset}px 0px -75% 0px`, threshold: 0 },
     );
@@ -358,27 +268,23 @@ function TableOfContents({
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [headings, offsetVar, offsetFallback]);
+  }, [headings, offsetFallback]);
 
-  // Derived, not seeded from an effect: until the observer reports a section,
-  // the first heading is the one the reader is in.
-  const currentId = useMemo(() => activeId || headings[0]?.id, [activeId, headings]);
-
-  if (!headings.length) return <>{empty}</>;
+  if (!headings.length) return null;
+  // Until the observer reports a section, the first heading is the one the reader is in.
+  const currentId = activeId || headings[0]!.id;
+  const label = 'On this page';
 
   return (
-    <div className={classNames.root}>
-      <button
-        type="button"
-        onClick={() => setExpanded(v => !v)}
-        className={classNames.button}
-        aria-expanded={expanded}
-      >
-        {icon?.(expanded)}
-        <span className={classNames.label}>{label}</span>
+    <div className="wiki-rail__group">
+      <button type="button" onClick={() => setExpanded(v => !v)} className="wiki-rail__toc-btn" aria-expanded={expanded}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+          <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 18 6-6-6-6'} />
+        </svg>
+        <span className="wiki-rail__label">{label}</span>
       </button>
       {expanded && (
-        <nav className={classNames.list} aria-label={label}>
+        <nav className="wiki-rail__toc-list" aria-label={label}>
           {headings.map(h => (
             // A link, so the section is in the URL to share, Back returns to it,
             // and a modified click opens it elsewhere; a plain click scrolls
@@ -388,22 +294,17 @@ function TableOfContents({
               key={h.id}
               href={`#${h.id}`}
               onClick={e => {
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 const el = document.getElementById(h.id);
-                if (!el) return;
+                if (!navigable(e) || !el) return;
                 e.preventDefault();
                 setActiveId(h.id);
                 el.scrollIntoView({ behavior: 'smooth' });
                 // The router's own state is kept, or Next treats Back as a new page.
                 if (location.hash !== `#${h.id}`) history.pushState(history.state, '', `#${h.id}`);
               }}
-              className={
-                currentId === h.id
-                  ? [classNames.item, classNames.itemActive].filter(Boolean).join(' ')
-                  : classNames.item
-              }
+              className={cx('wiki-rail__toc-item', currentId === h.id && 'wiki-rail__toc-item--active')}
               aria-current={currentId === h.id ? 'location' : undefined}
-              style={(h.level - 1) * indentRem ? ({ paddingLeft: `${(h.level - 1) * indentRem}rem` } as CSSProperties) : undefined}
+              style={(h.level - 1) * indentRem ? { paddingLeft: `${(h.level - 1) * indentRem}rem` } : undefined}
             >
               {h.text}
             </a>
@@ -477,7 +378,7 @@ export function Menu({ label, trigger, children, triggerClassName = 'header-btn'
         popover="auto"
         role="group"
         aria-label={label}
-        className={classes('menu', className)}
+        className={cx('menu', className)}
         style={{ positionAnchor: anchor } as CSSProperties}
         onBeforeToggle={e => e.newState === 'open' && setOpened(true)}
         onClick={e => {
@@ -539,12 +440,8 @@ export interface TypeaheadOptions<T> {
   onPick: (item: T) => void;
   /** Runs after Escape has cleared the list, for surface-level dismissal. */
   onEscape?: () => void;
-  /** Debounce, in ms. */
-  delay?: number;
   /** Queries shorter than this never reach `fetch`. */
   minLength?: number | undefined;
-  /** Remember results per query for this mount. */
-  cache?: boolean;
 }
 
 /**
@@ -607,9 +504,7 @@ export function useTypeahead<T>({
   fetch,
   onPick,
   onEscape,
-  delay = 200,
   minLength = 1,
-  cache = true,
 }: TypeaheadOptions<T>): TypeaheadState<T> {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -622,9 +517,9 @@ export function useTypeahead<T>({
   const items = results.status === 'searching' || results.status === 'found' ? results.items : NO_ITEMS;
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query), delay);
+    const timer = setTimeout(() => setDebounced(query), 200);
     return () => clearTimeout(timer);
-  }, [query, delay]);
+  }, [query]);
 
   useEffect(() => {
     const q = debounced.trim();
@@ -636,7 +531,7 @@ export function useTypeahead<T>({
       return;
     }
 
-    const hit = cache ? cached.current.get(q) : undefined;
+    const hit = cached.current.get(q);
     if (hit) {
       requestId.current++;
       setResults({ status: 'found', query: q, items: hit });
@@ -651,7 +546,7 @@ export function useTypeahead<T>({
     fetch(q, controller.signal).then(
       rows => {
         if (id !== requestId.current) return;
-        if (cache) cached.current.set(q, rows);
+        cached.current.set(q, rows);
         setResults({ status: 'found', query: q, items: rows });
         setHighlight(0);
       },
@@ -664,7 +559,7 @@ export function useTypeahead<T>({
     );
 
     return () => controller.abort();
-  }, [debounced, fetch, minLength, cache, round]);
+  }, [debounced, fetch, minLength, round]);
 
   // Dismissing the list also drops the search in flight, or its answer would
   // bring back the list the reader just closed.
@@ -733,82 +628,55 @@ export function useTypeahead<T>({
 
 // ---- link preview -----------------------------------------------------------
 
-export interface LinkPreviewOptions<T> {
-  /**
-   * Which anchors get a card. Both wikis scope this to the article container
-   * (`a.closest('.prose-content')`) as well as testing the href, and the scope
-   * is exactly the part that differs — so the whole predicate is yours.
-   */
-  eligible: (anchor: HTMLAnchorElement) => boolean;
-  /**
-   * Resolve a preview for a href, or null for "no card". REST or server action.
-   * Throw when the answer could not be read (a 429, a 5xx): null is cached for
-   * the visit, a throw is asked again on the next hover.
-   */
-  fetch: (href: string) => Promise<T | null>;
-  /** Must match the class on the element you spread `cardProps` onto. */
-  cardClassName?: string;
-  cardWidth?: number;
-  /** Used to decide whether the card flips above the link. */
-  cardHeight?: number | undefined;
-  /** Hover this long before fetching, in ms. */
-  showDelay?: number;
-  /** Grace period for the cursor to travel from link to card, in ms. */
-  hideDelay?: number;
-  /** Minimum gap from the viewport edge, in px. */
-  margin?: number;
+/** What a preview endpoint answers for a page: 200 with this, or 404 for an address that is no page. */
+export interface LinkPreviewData {
+  title: string;
+  excerpt?: string | null;
+  bannerImage?: string | null;
 }
 
-export interface LinkPreviewState<T> {
-  /** The resolved preview, or null when no card should render. */
-  preview: T | null;
-  /** Spread onto your card element: position, and the keep-open handlers. */
-  cardProps: {
-    style: CSSProperties;
-    onMouseEnter: () => void;
-    onMouseLeave: () => void;
-  };
+export interface WikiLinkPreviewProps {
+  /** Asked `GET <endpoint>?path=<the link's path, no leading slash>`. */
+  endpoint: string;
+  /** The element whose links get a card: the article's column. */
+  scope: string;
+  /**
+   * A query container the card is drawn inside. A fixed box inside one is placed
+   * against it rather than the window, so the card's place is taken back to it.
+   */
+  container?: string;
 }
+
+/** A same-site page address: not another origin, not a file. */
+const pageHref = (href: string): boolean => href.startsWith('/') && !href.startsWith('//') && !/\.\w+$/.test(href.split(/[?#]/)[0]!);
+
+/** The card's size and least gap from the window's edge, in px, and its delays in ms. */
+const CARD = { width: 320, height: 200, margin: 8, show: 350, hide: 200 };
 
 /**
- * Wikipedia-style hover cards over a rendered article.
+ * Wikipedia-style hover cards over the internal links in `scope`, each read
+ * from `endpoint`. Its props are data, so a server layout mounts it as it is.
  *
  * One delegated listener on `document` rather than a component per link, which
  * is what makes this viable over an article holding hundreds of anchors. A
  * 350ms intent delay, a 200ms grace so the cursor can cross the gap into the
- * card, a viewport clamp and a per-href cache; what differs per wiki is the
- * options above.
+ * card, a viewport clamp and a per-href cache. Which links have a page is the
+ * endpoint's answer, a 404, which is cached for the visit; a throw (a 429, a
+ * 5xx) is asked again on the next hover.
  */
-function useLinkPreview<T>({
-  eligible,
-  fetch,
-  cardClassName = 'link-preview-card',
-  cardWidth = 320,
-  cardHeight = 200,
-  showDelay = 350,
-  hideDelay = 200,
-  margin = 8,
-}: LinkPreviewOptions<T>): LinkPreviewState<T> {
-  const [card, setCard] = useState<{ data: T; left: number; top: number; above: boolean } | null>(
-    null,
-  );
-  const cache = useRef(new Map<string, T | null>());
+export function WikiLinkPreview({ endpoint, scope, container }: WikiLinkPreviewProps) {
+  const [card, setCard] = useState<{ data: LinkPreviewData; left: number; top: number; above: boolean } | null>(null);
+  const cache = useRef(new Map<string, LinkPreviewData | null>());
   const showTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const activeHref = useRef<string | null>(null);
-
-  // The handlers below are rebuilt whenever these change, so they are read from
-  // a ref instead — a caller passing an inline `eligible` arrow would otherwise
-  // tear down and rebind the document listeners on every render.
-  const opts = useRef({ eligible, fetch });
-  opts.current = { eligible, fetch };
 
   const hide = useCallback(() => {
     hideTimer.current = setTimeout(() => {
       activeHref.current = null;
       setCard(null);
-    }, hideDelay);
-  }, [hideDelay]);
+    }, CARD.hide);
+  }, []);
 
   useEffect(() => {
     const clearTimers = () => {
@@ -817,10 +685,10 @@ function useLinkPreview<T>({
     };
 
     const onOver = (e: MouseEvent) => {
-      const anchor = (e.target as HTMLElement | null)?.closest('a') as HTMLAnchorElement | null;
-      if (!anchor || !opts.current.eligible(anchor)) return;
+      const anchor = (e.target as HTMLElement | null)?.closest('a');
+      if (!anchor?.closest(scope)) return;
       const href = (anchor.getAttribute('href') ?? '').replace(/[#?].*$/, '');
-      if (!href) return;
+      if (!pageHref(href)) return;
       // Re-entering the link the card is already for: cancel the pending hide
       // rather than refetching and re-placing an identical card.
       if (activeHref.current === href) {
@@ -840,7 +708,9 @@ function useLinkPreview<T>({
           // is asked again on the next hover, where caching it as "no preview"
           // hid that link's card for the rest of the visit.
           try {
-            data = await opts.current.fetch(href);
+            const res = await fetch(`${endpoint}?${new URLSearchParams({ path: href.replace(/^\/+|\/+$/g, '') })}`);
+            if (res.status !== 404 && !res.ok) return;
+            data = res.status === 404 ? null : ((await res.json()) as LinkPreviewData);
           } catch {
             return;
           }
@@ -849,14 +719,14 @@ function useLinkPreview<T>({
         // The cursor may have moved on during the fetch.
         if (activeHref.current !== href || data === null) return;
         const rect = anchor.getBoundingClientRect();
-        const above = rect.bottom + cardHeight > window.innerHeight && rect.top > cardHeight;
+        const above = rect.bottom + CARD.height > window.innerHeight && rect.top > CARD.height;
         setCard({
           data,
-          left: Math.max(margin, Math.min(rect.left, window.innerWidth - cardWidth - margin)),
-          top: above ? rect.top - margin : rect.bottom + margin,
+          left: Math.max(CARD.margin, Math.min(rect.left, window.innerWidth - CARD.width - CARD.margin)),
+          top: above ? rect.top - CARD.margin : rect.bottom + CARD.margin,
           above,
         });
-      }, showDelay);
+      }, CARD.show);
     };
 
     const onOut = (e: MouseEvent) => {
@@ -864,7 +734,7 @@ function useLinkPreview<T>({
       // itself, is not leaving. Leaving cancels the pending show, and re-entering
       // the same link does not start it again.
       const to = e.relatedTarget as HTMLElement | null;
-      if (to && ((e.target as HTMLElement | null)?.closest('a')?.contains(to) || to.closest(`.${cardClassName}`))) return;
+      if (to && ((e.target as HTMLElement | null)?.closest('a')?.contains(to) || to.closest('.link-preview-card'))) return;
       clearTimers();
       hide();
     };
@@ -876,40 +746,18 @@ function useLinkPreview<T>({
       document.removeEventListener('mouseover', onOver);
       document.removeEventListener('mouseout', onOut);
     };
-  }, [cardClassName, cardWidth, cardHeight, showDelay, margin, hide]);
+  }, [endpoint, scope, hide]);
 
-  return {
-    preview: card?.data ?? null,
-    cardProps: {
-      style: {
-        left: card?.left,
-        top: card?.top,
-        transform: card?.above ? 'translateY(-100%)' : undefined,
-      },
-      onMouseEnter: () => clearTimeout(hideTimer.current),
-      onMouseLeave: hide,
-    },
-  };
-}
-
-/**
- * The card `useLinkPreview` positions: an optional banner, the title and the
- * excerpt, in base.css's `link-preview-*` classes. Spread `cardProps` onto it;
- * a caller that has to move the card (out of a query container) passes its own
- * `style`.
- */
-function LinkPreviewCard({
-  title,
-  excerpt,
-  bannerImage,
-  ...card
-}: LinkPreviewState<unknown>['cardProps'] & {
-  title: string;
-  excerpt?: string | null;
-  bannerImage?: string | null;
-}) {
+  if (!card) return null;
+  const { title, excerpt, bannerImage } = card.data;
+  const box = container ? document.querySelector(container)?.getBoundingClientRect() : undefined;
   return (
-    <div className="link-preview-card" {...card}>
+    <div
+      className="link-preview-card"
+      style={{ left: card.left - (box?.left ?? 0), top: card.top - (box?.top ?? 0), transform: card.above ? 'translateY(-100%)' : undefined }}
+      onMouseEnter={() => clearTimeout(hideTimer.current)}
+      onMouseLeave={hide}
+    >
       {bannerImage && <img src={bannerImage} alt="" className="link-preview-banner" loading="lazy" />}
       <div className="link-preview-body">
         <div className="link-preview-title">{title}</div>
@@ -917,55 +765,6 @@ function LinkPreviewCard({
       </div>
     </div>
   );
-}
-
-/** What a preview endpoint answers for a page: 200 with this, or 404 for an address that is no page. */
-export interface LinkPreviewData {
-  title: string;
-  excerpt?: string | null;
-  bannerImage?: string | null;
-}
-
-export interface WikiLinkPreviewProps {
-  /** Asked `GET <endpoint>?path=<the link's path, no leading slash>`. */
-  endpoint: string;
-  /** The element whose links get a card: the article's column. */
-  scope: string;
-  cardHeight?: number;
-  /**
-   * A query container the card is drawn inside. A fixed box inside one is placed
-   * against it rather than the window, so the card's place is taken back to it.
-   */
-  container?: string;
-}
-
-/** A same-site page address: not another origin, not a file. */
-const pageHref = (href: string): boolean => href.startsWith('/') && !href.startsWith('//') && !/\.\w+$/.test(href.split(/[?#]/)[0]!);
-
-/**
- * Hover cards over the internal links in `scope`, each read from `endpoint`.
- * Its props are data, so a server layout mounts it as it is. Which links have a
- * page is the endpoint's answer, a 404, which the hook caches for the visit.
- */
-export function WikiLinkPreview({ endpoint, scope, cardHeight, container }: WikiLinkPreviewProps) {
-  const options = useMemo(
-    () => ({
-      eligible: (a: HTMLAnchorElement) => !!a.closest(scope) && pageHref(a.getAttribute('href') ?? ''),
-      fetch: async (href: string): Promise<LinkPreviewData | null> => {
-        const res = await fetch(`${endpoint}?${new URLSearchParams({ path: href.split(/[?#]/)[0]!.replace(/^\/+|\/+$/g, '') })}`);
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`Preview answered ${res.status}`);
-        return (await res.json()) as LinkPreviewData;
-      },
-    }),
-    [endpoint, scope],
-  );
-  const { preview, cardProps } = useLinkPreview<LinkPreviewData>({ ...options, cardHeight });
-  if (!preview) return null;
-  const box = container ? document.querySelector(container)?.getBoundingClientRect() : undefined;
-  const { left = 0, top = 0 } = cardProps.style as { left?: number; top?: number };
-  const style = box ? { ...cardProps.style, left: left - box.left, top: top - box.top } : cardProps.style;
-  return <LinkPreviewCard {...preview} {...cardProps} style={style} />;
 }
 
 // ---- table sort -------------------------------------------------------------
@@ -1458,9 +1257,6 @@ export interface SearchFieldProps<T> {
   failed?: ReactNode;
 }
 
-/** The field's own classes and the site's additions, the unset left out. */
-const classes = (...names: (string | false | undefined)[]): string => names.filter(Boolean).join(' ');
-
 const navigable = (e: ReactMouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 export interface SearchFoldProps {
@@ -1606,13 +1402,13 @@ export function SearchField<T>({
       icon={icon}
       href={action}
       at={left}
-      className={classes('search-field', c.root)}
-      toggleClassName={classes('search-field__toggle', c.toggle)}
+      className={cx('search-field', c.root)}
+      toggleClassName={cx('search-field__toggle', c.toggle)}
       ref={ref}
     >
       <form
         action={action}
-        className={classes('search-field__form', c.form)}
+        className={cx('search-field__form', c.form)}
         onSubmit={e => {
           e.preventDefault();
           if (q) leave(resultsHref);
@@ -1624,7 +1420,7 @@ export function SearchField<T>({
           type="search"
           name="q"
           autoComplete="off"
-          className={classes('search-field__input', c.input)}
+          className={cx('search-field__input', c.input)}
           value={query}
           onChange={e => {
             setQuery(e.target.value);
@@ -1650,7 +1446,7 @@ export function SearchField<T>({
         />
         {results.status === 'searching' && spinner}
         {open && (
-          <div className={classes('search-field__list', c.list)} {...listProps}>
+          <div className={cx('search-field__list', c.list)} {...listProps}>
             {items.map((item, i) => {
               const href = hrefOf(item);
               const active = chosen && i === highlight;
@@ -1658,7 +1454,7 @@ export function SearchField<T>({
                 <a
                   key={href}
                   href={href}
-                  className={classes('search-field__item', c.item, active && 'search-field__item--active', active && c.itemActive)}
+                  className={cx('search-field__item', c.item, active && 'search-field__item--active', active && c.itemActive)}
                   onMouseEnter={() => setHighlight(i)}
                   onClick={follow(href)}
                   {...optionProps(i)}
@@ -1668,18 +1464,18 @@ export function SearchField<T>({
                 </a>
               );
             })}
-            <a href={resultsHref} className={classes('search-field__item search-field__all', c.all)} onClick={follow(resultsHref)}>
+            <a href={resultsHref} className={cx('search-field__item search-field__all', c.all)} onClick={follow(resultsHref)}>
               {all(q)}
             </a>
           </div>
         )}
         {q && !shut && answer === 'failed' && (
-          <p className={classes('search-field__note', c.note)} aria-live="polite">
+          <p className={cx('search-field__note', c.note)} aria-live="polite">
             {failed}
           </p>
         )}
         {q && !shut && answer === 'found' && !items.length && (
-          <p className={classes('search-field__note', c.note)} aria-live="polite">
+          <p className={cx('search-field__note', c.note)} aria-live="polite">
             {empty(q)}
           </p>
         )}
@@ -1952,7 +1748,6 @@ export function RouteError({ retry, title = 'This page did not load', descriptio
 export interface GlobalRouteErrorProps extends RouteErrorProps {
   /** `<html>`'s classes: the font variables the root layout sets there. */
   htmlClassName?: string;
-  bodyClassName?: string;
   /** Added to `.app-shell`, as on `SiteShell`. */
   className?: string;
 }
@@ -1969,10 +1764,10 @@ export interface GlobalRouteErrorProps extends RouteErrorProps {
  *     return <GlobalRouteError retry={retry} htmlClassName={fontVariables} />;
  *   }
  */
-export function GlobalRouteError({ htmlClassName, bodyClassName, className, ...error }: GlobalRouteErrorProps) {
+export function GlobalRouteError({ htmlClassName, className, ...error }: GlobalRouteErrorProps) {
   return (
     <html lang="en" className={htmlClassName}>
-      <body className={bodyClassName}>
+      <body>
         <div className={className ? `app-shell ${className}` : 'app-shell'}>
           <main id="main" className="app-main page-frame">
             <RouteError {...error} />
@@ -1980,72 +1775,6 @@ export function GlobalRouteError({ htmlClassName, bodyClassName, className, ...e
         </div>
       </body>
     </html>
-  );
-}
-
-// ---- rail shell -------------------------------------------------------------
-
-export interface RailShellProps {
-  children: ReactNode;
-  /**
-   * Class prefix the stylesheet implements. `"wiki-sidebar"`, the default, is
-   * the one `wiki-formant/base.css` lays out, column and drawer both; another
-   * prefix leaves the layout to the site's own stylesheet.
-   */
-  prefix?: string;
-  /** Accessible name. A rail with none is an unlabelled landmark. */
-  label?: string;
-  className?: string;
-}
-
-/**
- * The collapsible rail's outer shell: the landmark, its three states, and the
- * scroll container, with a followed link closing the rail on mobile.
- *
- * THE THREE STATES ARE NOT TWO. `--open` / `--closed` is the reader's choice;
- * `--instant` suppresses the transition until that choice has been read out of
- * storage. Without the third, a rail the reader left closed renders open and
- * then *slides shut* on every single load — and because the fix is invisible
- * once it works, it is the part a reimplementation drops.
- *
- * The class is not authoritative and cannot be: the server cannot read
- * localStorage, so `sidebarBootScript` stamps `html[data-sidebar]` before first
- * paint and the stylesheet lets that attribute win. The class is what keeps
- * React's view in sync afterwards.
- *
- * Closing on navigate is scoped to mobile because that is where the rail is a
- * drawer above the article — on a desktop it is a column beside it, and
- * collapsing it on every click would be a rail that folds itself away as you
- * use it. Only a link closes it: a search field inside the rail must not shut
- * it on focus.
- *
- * With `prefix="wiki-sidebar"`, `wiki-formant/base.css` lays the rail out.
- */
-function RailShell({ children, prefix = 'wiki-sidebar', label, className }: RailShellProps) {
-  const { open, setOpen, isMobile, ready } = useSidebar();
-
-  const close = useCallback(
-    (e: ReactMouseEvent<HTMLDivElement>) => {
-      if (isMobile && (e.target as Element).closest('a[href]')) setOpen(false);
-    },
-    [isMobile, setOpen],
-  );
-
-  const classes = [
-    prefix,
-    open ? `${prefix}--open` : `${prefix}--closed`,
-    ready ? '' : `${prefix}--instant`,
-    className ?? '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <aside className={classes} aria-label={label}>
-      <div className={`${prefix}__scroll`} onClick={close}>
-        {children}
-      </div>
-    </aside>
   );
 }
 
@@ -2109,10 +1838,10 @@ export interface HeaderNavProps {
  */
 export function HeaderNav({ links, label, pathname, link: Link, prefetch, className }: HeaderNavProps) {
   return (
-    <nav className={classes('header-nav', className)} aria-label={label}>
+    <nav className={cx('header-nav', className)} aria-label={label}>
       {links.map(({ href, label: words, title, tree, className: own }) => {
         const lit = isRailLinkActive(pathname, href, tree);
-        const props = { title, className: classes('header-nav__link', own) };
+        const props = { title, className: cx('header-nav__link', own) };
         return href.startsWith('/') ? (
           <Link key={href} href={href} {...props} aria-current={lit ? (isRailLinkActive(pathname, href) ? 'page' : 'true') : undefined} {...(prefetch === undefined ? {} : { prefetch })}>
             {words}
@@ -2252,7 +1981,7 @@ export interface RailProps {
   /** The article's headings, where the page mounts the rail itself; otherwise those `RailHeadings` handed up. */
   headings?: TocHeading[];
   /** How "On this page" is drawn. */
-  toc?: Pick<TableOfContentsProps, 'label' | 'indentRem' | 'offsetFallback' | 'empty'>;
+  toc?: TocOptions;
   /** The address being read. */
   pathname: string;
   /** `next/link`, or whatever navigates on this site. */
@@ -2265,12 +1994,28 @@ export interface RailProps {
  * under a long tree.
  *
  * A client component: a site's thin wrapper passes its router link and
- * pathname, and its layout passes the data.
+ * pathname, and its layout passes the data. `wiki-formant/base.css` lays it
+ * out as `.wiki-sidebar`, column and drawer both.
+ *
+ * THE THREE STATES ARE NOT TWO. `--open` / `--closed` is the reader's choice;
+ * `--instant` suppresses the transition until that choice has been read out of
+ * storage. Without the third, a rail the reader left closed renders open and
+ * then *slides shut* on every single load — and because the fix is invisible
+ * once it works, it is the part a reimplementation drops. The class is not
+ * authoritative: `sidebarBootScript` stamps `html[data-sidebar]` before first
+ * paint and the stylesheet lets that attribute win.
+ *
+ * A followed link closes the rail on mobile only, where it is a drawer above
+ * the article; on a desktop it is a column, and one that folds itself away on
+ * every click is a rail that cannot be used. Only a link closes it: a search
+ * field inside the rail must not shut it on focus.
  */
 export function Rail({ label, title, search, nav = [], groups = [], headings, toc, pathname, link }: RailProps) {
   const handed = useContext(RailHeadingsContext)?.headings ?? [];
+  const { open, setOpen, isMobile, ready } = useSidebar();
   return (
-    <RailShell label={label}>
+    <aside className={cx('wiki-sidebar', open ? 'wiki-sidebar--open' : 'wiki-sidebar--closed', !ready && 'wiki-sidebar--instant')} aria-label={label}>
+      <div className="wiki-sidebar__scroll" onClick={e => isMobile && (e.target as Element).closest('a[href]') && setOpen(false)}>
       {title !== undefined && <span className="wiki-rail__title">{title}</span>}
       {search}
       {nav.length > 0 && <RailGroup links={nav} pathname={pathname} link={link} />}
@@ -2280,7 +2025,8 @@ export function Rail({ label, title, search, nav = [], groups = [], headings, to
         .map(group => (
           <RailGroup key={group.label} label={group.label} links={group.links} pathname={pathname} link={link} />
         ))}
-    </RailShell>
+      </div>
+    </aside>
   );
 }
 
