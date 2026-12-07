@@ -193,7 +193,7 @@ async function attempt(url: string, budgetMs: number): Promise<Probe> {
       url,
       status: res.status,
       ok: res.status < 400,
-      contentType: (res.headers.get('content-type') || '').split(';')[0]?.trim(),
+      contentType: (res.headers.get('content-type') ?? '').replace(/;.*/, '').trim(),
       bytes: Number(res.headers.get('content-length') || 0),
       ...(walled && { walled }),
     };

@@ -127,5 +127,5 @@ export const mapHref = (place: { address?: string; map?: string }) =>
   place.map || (place.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.address.replace(/\n+/g, ', '))}` : undefined);
 
 /** A map of the place to set in the page, which needs no key: where its map link points, if that can be read, or else its address. */
-export const mapEmbed = (place: { address: string; map?: string }) =>
+export const mapEmbed = (place: { address: string; map?: string | undefined }) =>
   (place.map && toMapEmbedUrl(place.map)) || `https://maps.google.com/maps?q=${encodeURIComponent(place.address.replace(/\n+/g, ', '))}&z=15&output=embed`;

@@ -420,7 +420,7 @@ const everyMinute = (tick: () => void) => {
  * its own clock. A cached page cannot know the moment it is read, so the
  * server draws the hours alone and the visitor's browser says the rest.
  */
-export function PlaceHours({ hours, timeZone = DEFAULT_ZONE }: { hours: readonly Hours[]; timeZone?: string }) {
+export function PlaceHours({ hours, timeZone = DEFAULT_ZONE }: { hours: readonly Hours[]; timeZone?: string | undefined }) {
   const now = useSyncExternalStore(everyMinute, () => clock(new Date(), timeZone).minute, () => null);
   const state = now === null ? null : openState([...hours], now);
   const day = now === null ? null : clock(new Date(), timeZone).day;

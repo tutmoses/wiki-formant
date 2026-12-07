@@ -164,7 +164,7 @@ export interface ToolContext {
   /** The version negotiated for this request. */
   protocolVersion: McpProtocolVersion;
   /** The HTTP request, where the mount had one to give. */
-  request?: Request;
+  request?: Request | undefined;
 }
 
 export interface McpTool {

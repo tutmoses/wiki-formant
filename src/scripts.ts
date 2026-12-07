@@ -139,7 +139,7 @@ export interface RevisionOptions {
   verified?: boolean;
   /** Write nothing; return the version the bump would give. */
   dry?: boolean;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | undefined;
   authorId?: string | null;
   siteId?: string;
 }

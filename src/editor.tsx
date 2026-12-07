@@ -385,9 +385,9 @@ export function ToolbarButton({
   children,
 }: {
   label: string;
-  pressed?: boolean;
+  pressed?: boolean | undefined;
   onPress: () => void;
-  className?: string;
+  className?: string | undefined;
   children: ReactNode;
 }) {
   return (

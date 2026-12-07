@@ -38,7 +38,7 @@ const LINE = ['banner-art__mid-line', 'banner-art__ink-line'] as const;
  * unless set, `--banner-mid` the blobs and half the shapes, `--banner-ink`
  * the other half and the dots.
  */
-function BannerArt({ seed, mark = triangle, className = 'banner-art' }: { seed: string; mark?: BannerMark; className?: string }): ReactElement {
+function BannerArt({ seed, mark = triangle, className = 'banner-art' }: { seed: string; mark?: BannerMark | undefined; className?: string }): ReactElement {
   const hash = hashStr(seed);
   const rand = seededRandom(hash);
   const id = `banner-${hash.toString(36)}`;
@@ -126,7 +126,7 @@ export function CardBanner({ seed, picture, mark, className, style }: { seed: st
  * page, whatever its label, wears the art the page is headed with. The wiki's
  * `CardBanner` in its palette, with its own image element.
  */
-export type CoverFn = (page: { href: string; picture?: string | null }) => ReactNode;
+export type CoverFn = (page: { href: string; picture?: string | null | undefined }) => ReactNode;
 
 /**
  * A link's label over its cover (`.wiki-cover`), the way a social card carries
@@ -134,9 +134,9 @@ export type CoverFn = (page: { href: string; picture?: string | null }) => React
  * to pages draws its labels through this, so one `CoverFn` covers them all.
  */
 export function Covered({ cover, href, picture, label, className, as: Tag = 'span' }: {
-  cover?: CoverFn;
+  cover?: CoverFn | undefined;
   href: string;
-  picture?: string | null;
+  picture?: string | null | undefined;
   label: ReactNode;
   className?: string;
   as?: 'span' | 'h3';

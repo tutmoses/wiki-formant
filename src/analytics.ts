@@ -210,7 +210,7 @@ export interface EventInput {
   /** The page it happened on, as a URL or a path. */
   url?: string;
   /** The request of whoever caused it, so the event joins their visitor. Omit for an event no visitor caused. */
-  headers?: HeaderReader;
+  headers?: HeaderReader | undefined;
   site?: string;
 }
 
@@ -365,7 +365,7 @@ export const STATS_FILTERS = ['segment', 'page', 'entry', 'source', 'country', '
  * Any other value is no one.
  */
 export const STATS_SEGMENTS = ['engaged', 'agents', 'all'] as const;
-export type StatsFilter = Partial<Record<(typeof STATS_FILTERS)[number], string>>;
+export type StatsFilter = Partial<Record<(typeof STATS_FILTERS)[number], string | undefined>>;
 
 /** A count as a stats page prints it. Here, not in the `'use client'` figures, because
  * `Stats` calls it on the server, where a client module's export is only a reference. */
@@ -782,7 +782,7 @@ export interface SearchQueryInput {
   /** How many rows came back. Zero is the interesting case. */
   results: number;
   /** Which search box, when a site has more than one. */
-  surface?: string;
+  surface?: string | undefined;
 }
 
 /**

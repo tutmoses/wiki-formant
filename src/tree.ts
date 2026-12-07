@@ -43,7 +43,7 @@ export interface Resolved<N extends WikiNode> {
   valid: boolean;
   hidden: boolean;
   sort: ListSort;
-  mainArticle?: string;
+  mainArticle: string | undefined;
   metadataKeys: MetadataKeyDefinition[];
 }
 
@@ -80,7 +80,7 @@ export function createTree<N extends WikiNode>(nodes: readonly N[], opts: TreeOp
     for (const segment of segments) {
       const node = level.find(n => n.slug === segment) as N | undefined;
       if (!node) {
-        const missing: Resolved<N> = { node: null, trail: [], valid: false, hidden: false, sort: 'title', metadataKeys: [] };
+        const missing: Resolved<N> = { node: null, trail: [], valid: false, hidden: false, sort: 'title', mainArticle: undefined, metadataKeys: [] };
         cache.set(key, missing);
         return missing;
       }

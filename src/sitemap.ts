@@ -12,7 +12,7 @@ export type ChangeFrequency = 'always' | 'hourly' | 'daily' | 'weekly' | 'monthl
 
 export interface SitemapRow {
   url: string;
-  lastModified?: Date;
+  lastModified?: Date | undefined;
   changeFrequency?: ChangeFrequency;
   priority?: number;
 }

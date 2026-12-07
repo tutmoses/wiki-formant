@@ -34,7 +34,7 @@ export interface BlockChange<L = unknown> {
   path: string;
   attributes?: Record<string, { from: unknown; to: unknown }>;
   /** Whatever `leafDiff` returned. Absent when no `leafDiff` was supplied. */
-  leafDiff?: L;
+  leafDiff?: L | undefined;
 }
 
 export interface RevisionDiff {
@@ -51,7 +51,7 @@ export interface DiffOptions<B, L> {
    * `coreBlockGroups` — `columns.i.blocks` and an infobox's `blocks` — which is
    * every container any wiki here stores.
    */
-  containers?: (block: B) => BlockGroup<B>[] | null;
+  containers?: ((block: B) => BlockGroup<B>[] | null) | undefined;
   /**
    * A richer diff for one leaf, when the consumer has one to give. `from` is
    * null for an addition, `to` is null for a removal. Return `undefined` to

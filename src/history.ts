@@ -42,7 +42,7 @@ function textDiff(from: string, to: string): DiffPart[] | undefined {
 
 export interface HistoryOptions<B> {
   /** Defaults to `coreBlockGroups`, as in `diffBlocks`. */
-  containers?: (block: B) => BlockGroup<B>[] | null;
+  containers?: ((block: B) => BlockGroup<B>[] | null) | undefined;
   /**
    * The HTML a leaf's diff is drawn from, or `undefined` for a block with no
    * prose. Defaults to a `content` block's `text`, the core model's one prose leaf.

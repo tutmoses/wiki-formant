@@ -75,8 +75,8 @@ export type SaveKind = SavePhase['kind'];
 export type SaveEvent =
   | { type: 'edit' }
   | { type: 'save-start'; attempt: number }
-  | { type: 'answer'; attempt: number; status: number; body: unknown; error?: string; at?: number }
-  | { type: 'network-error'; attempt: number; error?: string }
+  | { type: 'answer'; attempt: number; status: number; body: unknown; error?: string | undefined; at?: number }
+  | { type: 'network-error'; attempt: number; error?: string | undefined }
   | { type: 'reset' };
 
 const CORE: ReadonlySet<string> = new Set<SaveKind>(['idle', 'saving', 'saved', 'failed', 'conflict']);

@@ -110,9 +110,9 @@ export interface FacetControlGroup {
 
 /** State a category URL can carry. `href` receives this and owns the format. */
 export interface CategoryState {
-  sort?: string;
+  sort?: string | undefined;
   filters?: FacetFilters;
-  letter?: string;
+  letter?: string | undefined;
 }
 
 export interface TaxonomyConfig {

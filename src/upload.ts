@@ -50,12 +50,12 @@ type Encode = (image: Sharp, source: { format: ImageFormat; width: number; heigh
 
 export interface NormalizeOptions {
   /** Decoded pixels, default 40 million: a phone camera's full resolution. */
-  maxPixels?: number;
+  maxPixels?: number | undefined;
   /**
    * How the upright image is written. Default the format it arrived in. A wiki
    * with an image standard resizes and converts here.
    */
-  encode?: Encode;
+  encode?: Encode | undefined;
 }
 
 /**

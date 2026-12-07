@@ -45,8 +45,8 @@ import { formatDay } from './freshness.js';
  */
 export interface WikiLinkProps {
   href: string;
-  className?: string;
-  title?: string;
+  className?: string | undefined;
+  title?: string | undefined;
   'aria-current'?: 'true' | 'page' | undefined;
   /** `prev`/`next` on the foot nav — the half that makes the pair machine-readable. */
   rel?: string;
@@ -54,7 +54,7 @@ export interface WikiLinkProps {
   role?: string;
   'aria-checked'?: boolean;
   /** The name of a link drawn as an icon. */
-  'aria-label'?: string;
+  'aria-label'?: string | undefined;
   /** False where following the link costs the server a query, as a stats page's links do; a plain anchor ignores it. */
   prefetch?: boolean;
   children?: ReactNode;
@@ -166,7 +166,7 @@ export function FacetBar({
   const chip = (
     c: Control,
     classes: { idle: string; active: string },
-    opts: { title?: string; showCount: boolean },
+    opts: { title?: string | undefined; showCount: boolean },
   ) => (
     <Link
       key={c.value || 'all'}
@@ -946,7 +946,7 @@ export interface IndexGroup {
  * under it, and a banner above them where it has one. The same card wherever a
  * section is listed, so a section looks the same from every page that lists it.
  */
-function IndexCardLink({ card, link: Link = Anchor }: { card: IndexCard; link?: WikiLinkComponent }) {
+function IndexCardLink({ card, link: Link = Anchor }: { card: IndexCard; link?: WikiLinkComponent | undefined }) {
   const text = (
     <>
       <span className="wiki-card__head">
@@ -1283,7 +1283,7 @@ export interface SiteFooterProps {
   children?: ReactNode;
   className?: string;
   /** A site's router link for its own paths; external and file links stay `<a>`. */
-  link?: WikiLinkComponent;
+  link?: WikiLinkComponent | undefined;
 }
 
 /**

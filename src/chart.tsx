@@ -209,7 +209,7 @@ interface TimeChartCommon {
    * The value axis and crosshair label. Read on every draw, so it need not be stable.
    * An axis tick passes the spacing between ticks, so neighbours never read alike.
    */
-  format?: (n: number, step?: number) => string;
+  format?: ((n: number, step?: number) => string) | undefined;
   /** Open on candles, where the points carry them. A candles toggle shows either way. */
   candles?: boolean;
   /** In pixels. Otherwise the stylesheet's `--chart-height`, else 15rem. */

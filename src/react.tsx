@@ -450,7 +450,7 @@ export interface MenuProps {
   children: ReactNode;
   /** The button's classes; a header's button by default. */
   triggerClassName?: string;
-  className?: string;
+  className?: string | undefined;
 }
 
 /**
@@ -542,7 +542,7 @@ export interface TypeaheadOptions<T> {
   /** Debounce, in ms. */
   delay?: number;
   /** Queries shorter than this never reach `fetch`. */
-  minLength?: number;
+  minLength?: number | undefined;
   /** Remember results per query for this mount. */
   cache?: boolean;
 }
@@ -750,7 +750,7 @@ export interface LinkPreviewOptions<T> {
   cardClassName?: string;
   cardWidth?: number;
   /** Used to decide whether the card flips above the link. */
-  cardHeight?: number;
+  cardHeight?: number | undefined;
   /** Hover this long before fetching, in ms. */
   showDelay?: number;
   /** Grace period for the cursor to travel from link to card, in ms. */
@@ -1885,17 +1885,17 @@ export class ErrorBoundary extends Component<
   },
   BoundaryState
 > {
-  state: BoundaryState = { status: 'ok' };
+  override state: BoundaryState = { status: 'ok' };
 
   static getDerivedStateFromError(error: unknown): BoundaryState {
     return { status: 'failed', error };
   }
 
-  componentDidCatch(error: unknown) {
+  override componentDidCatch(error: unknown) {
     this.props.onError?.(error);
   }
 
-  render() {
+  override render() {
     if (this.state.status === 'failed') {
       return this.props.fallback(() => this.setState({ status: 'ok' }), this.state.error);
     }
@@ -2168,7 +2168,7 @@ export interface RailLink {
   icon?: ReactNode;
   /** Drawn before the label in `.wiki-rail__glyph`, hidden from a screen reader: an emoji, a tree mark, a small icon. */
   glyph?: ReactNode;
-  title?: string;
+  title?: string | undefined;
   /** Lit for the pages beneath it too, not only its own. A link with `children` is one. */
   tree?: boolean;
   children?: RailLink[];

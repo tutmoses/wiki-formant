@@ -72,7 +72,7 @@ export type ListSort = 'title' | 'recent' | 'date';
 
 /** A search's scope and page. `content` adds each row's blocks. */
 export interface SearchOptions {
-  tagPath?: string | null;
+  tagPath?: string | undefined;
   skip?: number;
   take?: number;
   content?: boolean;
@@ -110,10 +110,10 @@ export interface SaveInput<B> {
   title?: string;
   content?: B[];
   /** Replaces the page's metadata whole. Omit to keep it. */
-  metadata?: PageMetadata;
-  authorId?: string | null;
+  metadata?: PageMetadata | undefined;
+  authorId?: string | null | undefined;
   /** The history's line for this save. Defaults to what the diff found ("1 block modified"). */
-  message?: string | null;
+  message?: string | null | undefined;
   /**
    * The version the writer opened. A save that finds the page has moved on is
    * refused with 409 rather than quietly overwriting the edit in between.
@@ -255,7 +255,7 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
    * is hidden, and never a hidden path beneath it; naming none gets article
    * space, the home page excepted. `since` keeps what changed from then on.
    */
-  const branch = async ({ tagPath, sort = 'recent', limit = 20, offset = 0, since }: { tagPath?: string; sort?: ListSort; limit?: number; offset?: number; since?: Date } = {}) => {
+  const branch = async ({ tagPath, sort = 'recent', limit = 20, offset = 0, since }: { tagPath?: string | undefined; sort?: ListSort; limit?: number; offset?: number; since?: Date } = {}) => {
     const where = `"siteId" = $1
         AND ($2::text IS NULL OR "tagPath" = $2 OR starts_with("tagPath", $2 || '/'))
         AND (("tagPath" = $2) IS TRUE OR NOT ${hiddenSql('$3')})
@@ -301,7 +301,7 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
    */
   const ranked = async (
     query: string,
-    { tagPath = null, skip = 0, take = 25, content: withContent = false }: SearchOptions = {},
+    { tagPath, skip = 0, take = 25, content: withContent = false }: SearchOptions = {},
   ) => {
     const term = escapeLikeTerm(query);
     if (!term) return { items: [] as (WikiPageListing & { score: number; content?: B[] })[], total: 0 };
@@ -334,7 +334,7 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
               CASE WHEN tier = 3 THEN ts_headline('english', ${proseSql()}, tsq, '${HEADLINE_OPTIONS}') END AS headline
          FROM (SELECT count(*)::int AS total FROM matched) t LEFT JOIN paged ON true
         ORDER BY tier, CASE WHEN tier = 0 THEN title END, CASE WHEN tier = 3 THEN fts END DESC, "updatedAt" DESC`,
-      fullTextQuery(query), `${term}%`, `%${term}%`, hidden, site, tagPath, take, skip,
+      fullTextQuery(query), `${term}%`, `%${term}%`, hidden, site, tagPath ?? null, take, skip,
     );
     const items = found.filter(hit => hit.id !== null).map(({ tier, total: _, headline, content, ...row }) => ({
       ...row,

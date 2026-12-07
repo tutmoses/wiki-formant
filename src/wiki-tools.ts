@@ -120,7 +120,7 @@ export type WikiRow = ReturnType<ReturnType<typeof rowFor>>;
 export async function searchWiki<B extends DiffBlock>(
   o: Pick<WikiToolsOptions<B>, 'store' | 'privateHidden' | 'url' | 'text' | 'metadata'>,
   query: string,
-  { tagPath, page = 1, size = 20 }: { tagPath?: string; page?: number; size?: number } = {},
+  { tagPath, page = 1, size = 20 }: { tagPath?: string | undefined; page?: number; size?: number } = {},
 ): Promise<{ items: WikiRow[]; total: number; corrected?: string }> {
   if (offFor(o)(tagPath)) return { items: [], total: 0 };
   // Postgres refuses a NUL in text, and a URL can carry one.
@@ -497,5 +497,8 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
     },
   ];
 
-  return tools.map(t => (o.skills?.[t.name] ? { ...t, skill: o.skills[t.name] } : t));
+  return tools.map(t => {
+    const skill = o.skills?.[t.name];
+    return skill ? { ...t, skill } : t;
+  });
 }

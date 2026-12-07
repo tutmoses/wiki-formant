@@ -161,8 +161,8 @@ export interface PasskeyButtonProps {
   endpoint: string;
   /** The invite token from the link, when there is one. */
   invite?: string | undefined;
-  className?: string;
-  errorClassName?: string;
+  className?: string | undefined;
+  errorClassName?: string | undefined;
 }
 
 async function post(endpoint: string, body: unknown) {
@@ -214,7 +214,7 @@ export function PasskeyButton({ endpoint, invite, className, errorClassName }: P
  * page. A sign-out the server did not take says so, rather than reloading onto
  * the stats with no word of why.
  */
-export function PasskeySignOut({ endpoint, className, errorClassName }: { endpoint: string; className?: string; errorClassName?: string }) {
+export function PasskeySignOut({ endpoint, className, errorClassName }: Omit<PasskeyButtonProps, 'invite'>) {
   const [attempt, setAttempt] = useState<Attempt>(IDLE);
   async function go() {
     setAttempt({ status: 'busy' });

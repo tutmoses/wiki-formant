@@ -30,7 +30,6 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type ReactElement,
   type ReactNode,
 } from 'react';
 import { BlockActions, useBlockOperations, useClickOutside, type BlockActionsProps } from './react.js';
@@ -248,8 +247,7 @@ function BlockList({ blocks, onChange, nested = false }: { blocks: EditableBlock
 }
 
 function blockOption(schema: BlockSchema<EditableBlock>, type: string): BlockOption {
-  const meta = schema.meta(type);
-  return { type, label: meta?.label ?? type, icon: meta?.icon, hint: meta?.hint };
+  return { type, label: type, ...schema.meta(type) };
 }
 
 interface BlockCardProps {
@@ -547,7 +545,7 @@ function TextInput({
   placeholder?: string;
   optional?: boolean;
   type?: 'text' | 'url';
-  className?: string;
+  className?: string | undefined;
 }) {
   const c = useEditorContext().kit.classNames;
   return (
@@ -565,6 +563,15 @@ function TextInput({
 const replaceAt = <T,>(items: readonly T[], i: number, item: T): T[] => items.map((x, j) => (j === i ? item : x));
 const removeAt = <T,>(items: readonly T[], i: number): T[] => items.filter((_, j) => j !== i);
 const newId = () => crypto.randomUUID();
+
+type Patch<T> = { [K in keyof T]?: T[K] | undefined };
+
+/** `obj` with `change` over it, a field changed to undefined dropped: an emptied optional field is stored absent. */
+function put<T extends object>(obj: T, change: Patch<T>): T {
+  const next: Record<string, unknown> = { ...obj, ...change };
+  for (const k in change) if (change[k] === undefined) delete next[k];
+  return next as T;
+}
 
 // ---- the core blocks' fields -------------------------------------------------
 
@@ -670,9 +677,9 @@ export function TestimonialFields({ block, onUpdate }: { block: TestimonialBlock
       </Field>
       <div className={c.row}>
         <TextInput label="Who said them" value={block.author} onChange={author => onUpdate({ ...block, author: author ?? '' })} />
-        <TextInput label="Their role (optional)" optional value={block.role} onChange={role => onUpdate({ ...block, role })} />
+        <TextInput label="Their role (optional)" optional value={block.role} onChange={role => onUpdate(put(block, { role }))} />
       </div>
-      <TextInput label="Photo address (optional)" type="url" placeholder="https://" optional value={block.avatarUrl} onChange={avatarUrl => onUpdate({ ...block, avatarUrl })} />
+      <TextInput label="Photo address (optional)" type="url" placeholder="https://" optional value={block.avatarUrl} onChange={avatarUrl => onUpdate(put(block, { avatarUrl }))} />
     </div>
   );
 }
@@ -690,8 +697,8 @@ export function EventsFields({ block, onUpdate, hint }: { block: EventsBlock; on
   return (
     <div className={c.stack}>
       <div className={c.row}>
-        <TextInput label="Heading over those to come" placeholder="Upcoming" optional value={block.upcoming} onChange={upcoming => onUpdate({ ...block, upcoming })} />
-        <TextInput label="Heading over those that have ended" placeholder="Past" optional value={block.past} onChange={past => onUpdate({ ...block, past })} />
+        <TextInput label="Heading over those to come" placeholder="Upcoming" optional value={block.upcoming} onChange={upcoming => onUpdate(put(block, { upcoming }))} />
+        <TextInput label="Heading over those that have ended" placeholder="Past" optional value={block.past} onChange={past => onUpdate(put(block, { past }))} />
       </div>
       {items.map((e, i) => {
         const dated = EVENT_DATE.test(e.date) && (!e.end || EVENT_DATE.test(e.end));
@@ -699,7 +706,7 @@ export function EventsFields({ block, onUpdate, hint }: { block: EventsBlock; on
           <div key={e.id} className={c.stack}>
             <div className={c.row}>
               <TextInput label="Starts" placeholder="Starts, e.g. 2026-11" value={e.date} onChange={date => set(replaceAt(items, i, { ...e, date: date ?? '' }))} />
-              <TextInput label="Ends (optional)" optional value={e.end} onChange={end => set(replaceAt(items, i, { ...e, end }))} />
+              <TextInput label="Ends (optional)" optional value={e.end} onChange={end => set(replaceAt(items, i, put(e, { end })))} />
               <Remove label={`Remove event ${i + 1}`} onPress={() => set(removeAt(items, i))} />
             </div>
             <TextInput label="What it is and where" placeholder="What it is and where, e.g. Group show, Park Royal Gallery, London" value={e.text} onChange={text => set(replaceAt(items, i, { ...e, text: text ?? '' }))} />
@@ -759,9 +766,9 @@ export function LocationsFields({ block, onUpdate }: { block: LocationsBlock; on
   const set = (next: LocationsBlock['items']) => onUpdate({ ...block, items: next });
   return (
     <div className={c.stack}>
-      <TextInput label="Heading over the places (optional)" placeholder="Our shops" optional value={block.heading} onChange={heading => onUpdate({ ...block, heading })} />
+      <TextInput label="Heading over the places (optional)" placeholder="Our shops" optional value={block.heading} onChange={heading => onUpdate(put(block, { heading }))} />
       {items.map((p, i) => {
-        const setPlace = (patch: Partial<typeof p>) => set(replaceAt(items, i, { ...p, ...patch }));
+        const setPlace = (patch: Patch<typeof p>) => set(replaceAt(items, i, put(p, patch)));
         return (
           <div key={p.id} className={cx(c.nest, c.stack)}>
             <div className={c.row}>
@@ -792,7 +799,7 @@ export function LocationsFields({ block, onUpdate }: { block: LocationsBlock; on
       })}
       <Add onPress={() => set([...items, { id: newId(), hours: [{ days: ['mon', 'tue', 'wed', 'thu', 'fri'], opens: '09:00', closes: '17:00' }] }])}>Add place</Add>
       <label>
-        <input type="checkbox" checked={!!block.map} onChange={e => onUpdate({ ...block, map: e.target.checked || undefined })} /> Show a map of each address
+        <input type="checkbox" checked={!!block.map} onChange={e => onUpdate(put(block, { map: e.target.checked || undefined }))} /> Show a map of each address
       </label>
       <small className={c.muted}>Readers see the days grouped, today's marked, and whether each place is open now by its own clock.</small>
     </div>
@@ -819,13 +826,13 @@ export function ReferencesFields({
   return (
     <div className={c.stack}>
       <Field label="Heading">
-        <TextInput label="Heading" placeholder={title} optional value={block.title} onChange={t => onUpdate({ ...block, title: t })} />
+        <TextInput label="Heading" placeholder={title} optional value={block.title} onChange={title => onUpdate(put(block, { title }))} />
       </Field>
       {items.map((item, i) => (
         <div key={item.id} className={c.row}>
           <span className={c.muted}>{i + 1}.</span>
           <TextInput label="Title, author, publisher" value={item.text} onChange={text => set(replaceAt(items, i, { ...item, text: text ?? '' }))} />
-          <TextInput label="Address" type="url" placeholder="https://" optional value={item.url} onChange={url => set(replaceAt(items, i, { ...item, url }))} />
+          <TextInput label="Address" type="url" placeholder="https://" optional value={item.url} onChange={url => set(replaceAt(items, i, put(item, { url })))} />
           <Remove label={`Remove ${noun} ${i + 1}`} onPress={() => set(removeAt(items, i))} />
         </div>
       ))}
@@ -841,7 +848,7 @@ export function LinkGridFields({ block, onUpdate }: { block: LinkGridBlock; onUp
   return (
     <div className={c.stack}>
       <Field label="Intro (optional)">
-        <TextInput label="Intro" placeholder="A paragraph before the groups" optional value={block.intro} onChange={intro => onUpdate({ ...block, intro })} />
+        <TextInput label="Intro" placeholder="A paragraph before the groups" optional value={block.intro} onChange={intro => onUpdate(put(block, { intro }))} />
       </Field>
       {groups.map((group, gi) => {
         const setGroup = (next: typeof group) => onUpdate({ ...block, groups: replaceAt(groups, gi, next) });
@@ -856,7 +863,7 @@ export function LinkGridFields({ block, onUpdate }: { block: LinkGridBlock; onUp
               placeholder="Description (optional)"
               optional
               value={group.description ?? undefined}
-              onChange={description => setGroup({ ...group, description })}
+              onChange={description => setGroup(put(group, { description }))}
             />
             {group.links.map((link, li) => (
               <div key={li} className={c.row}>
@@ -885,7 +892,7 @@ export function BannerFields({ block, onUpdate }: { block: BannerBlock; onUpdate
     <div className={c.stack}>
       <Choice label="Notice" value={block.variant} options={BANNER_VARIANTS} onChange={v => onUpdate({ ...block, variant: v as BannerBlock['variant'] })} />
       <Field label="Custom message (optional)">
-        <TextInput label="Custom message" placeholder="Empty for the standard notice" optional value={block.text} onChange={text => onUpdate({ ...block, text })} />
+        <TextInput label="Custom message" placeholder="Empty for the standard notice" optional value={block.text} onChange={text => onUpdate(put(block, { text }))} />
       </Field>
     </div>
   );
@@ -907,7 +914,7 @@ export function PageListFields<B extends { pageIds: string[] }>({ block, onUpdat
 }
 
 /** Pages picked by key, in order: the body of a page list and of a list that picks its pages by hand. */
-function PagePicker({ ids, onChange: set, pages }: { ids: string[]; onChange: (ids: string[]) => void; pages?: readonly PageOption[] }) {
+function PagePicker({ ids, onChange: set, pages }: { ids: string[]; onChange: (ids: string[]) => void; pages?: readonly PageOption[] | undefined }) {
   const { kit } = useEditorContext();
   const c = kit.classNames;
   const [typed, setTyped] = useState('');
@@ -1029,13 +1036,13 @@ export function ListFields<B extends { source: string; under?: string; count?: n
 }) {
   const c = useEditorContext().kit.classNames;
   const core = (LIST_SOURCES as readonly string[]).includes(block.source);
-  const set = (change: Partial<B>) => onUpdate({ ...block, ...change });
+  const set = (change: Patch<B>) => onUpdate(put(block, change));
   const section = (label: string) =>
     sections ? (
-      <Choice label={label} value={block.under ?? ''} options={[{ value: '', label: 'The whole wiki' }, ...sections]} onChange={under => set({ under: under || undefined } as Partial<B>)} />
+      <Choice label={label} value={block.under ?? ''} options={[{ value: '', label: 'The whole wiki' }, ...sections]} onChange={under => set({ under: under || undefined } as Patch<B>)} />
     ) : (
       <Field label={label}>
-        <TextInput label={label} optional value={block.under} onChange={under => set({ under: under?.trim().replace(/^\/+|\/+$/g, '') || undefined } as Partial<B>)} />
+        <TextInput label={label} optional value={block.under} onChange={under => set({ under: under?.trim().replace(/^\/+|\/+$/g, '') || undefined } as Patch<B>)} />
       </Field>
     );
   return (
@@ -1047,20 +1054,20 @@ export function ListFields<B extends { source: string; under?: string; count?: n
         onChange={source =>
           set({
             source,
-            ...(source === 'newest' && !block.count && { count: 5 }),
-            ...(source === 'chosen' && !block.pages && { pages: [] }),
-          } as Partial<B>)
+            count: source === 'newest' ? block.count || 5 : block.count,
+            pages: source === 'chosen' ? block.pages ?? [] : block.pages,
+          } as Patch<B>)
         }
       />
       {block.source === 'under' && section('The section')}
       {block.source === 'newest' && (
         <>
-          <LimitField value={block.count} onChange={count => set({ count } as Partial<B>)} />
+          <LimitField value={block.count} onChange={count => set({ count } as Patch<B>)} />
           {section('From the section')}
         </>
       )}
-      {block.source === 'chosen' && <PagePicker ids={block.pages ?? []} onChange={p => set({ pages: p } as Partial<B>)} pages={pages} />}
-      {core ? <Choice label="Shown" value={block.show} options={LIST_SHOWS} onChange={show => set({ show } as Partial<B>)} /> : children}
+      {block.source === 'chosen' && <PagePicker ids={block.pages ?? []} onChange={p => set({ pages: p } as Patch<B>)} pages={pages} />}
+      {core ? <Choice label="Shown" value={block.show} options={LIST_SHOWS} onChange={show => set({ show } as Patch<B>)} /> : children}
     </div>
   );
 }
@@ -1076,8 +1083,8 @@ export function ColumnsFields<A extends EditableBlock>({ block, onUpdate }: { bl
   return (
     <div className={c.stack}>
       <div className={c.row}>
-        <Choice label="Gap" value={block.gap ?? 'md'} options={GAPS} onChange={gap => onUpdate({ ...block, gap: gap as ColumnsBlock<A>['gap'] })} />
-        <Choice label="Align" value={block.align ?? 'start'} options={ALIGNS} onChange={align => onUpdate({ ...block, align: align as ColumnsBlock<A>['align'] })} />
+        <Choice label="Gap" value={block.gap ?? 'md'} options={GAPS} onChange={gap => onUpdate({ ...block, gap: gap as NonNullable<ColumnsBlock<A>['gap']> })} />
+        <Choice label="Align" value={block.align ?? 'start'} options={ALIGNS} onChange={align => onUpdate({ ...block, align: align as NonNullable<ColumnsBlock<A>['align']> })} />
       </div>
       <div className={c.columns}>
         {columns.map((column, ci) => (

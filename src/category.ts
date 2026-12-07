@@ -27,7 +27,7 @@ export interface CategoryOptions {
 export interface CategorySection {
   name: string;
   href: string;
-  description?: string;
+  description?: string | undefined;
   /** Pages in the section's whole branch. */
   total: number;
   /** Its own pages, in that listing's order, then its sections, so neither half of a mixed one hides. `picture` is a page's own, for a cover. */

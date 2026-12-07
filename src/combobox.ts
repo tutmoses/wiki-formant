@@ -19,7 +19,7 @@ export interface ComboboxInput {
    *  mobile list renders both into the same document; one id set for both
    *  would duplicate every option id and leave `aria-activedescendant`
    *  pointing at whichever copy the parser reached first. */
-  listKey?: string;
+  listKey?: string | undefined;
   /** How many rows are currently rendered. */
   count: number;
   /** Index of the highlighted row. */
@@ -33,7 +33,7 @@ export interface ComboboxInput {
    * not in the document, and point `aria-activedescendant` at a row that is not
    * there — which is the dangling reference this module exists to prevent.
    */
-  open?: boolean;
+  open?: boolean | undefined;
 }
 
 export interface ComboboxInputProps {
