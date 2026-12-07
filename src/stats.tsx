@@ -199,7 +199,7 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
           )}
         </div>
       )}
-      <StatsFigures digest={d} people={!filter.segment} first={first} controls={controls} />
+      <StatsFigures digest={d} first={first} controls={controls} />
       <div className="stats-lists">
         <StatsList link={Link} title="Pages" rows={rows(d.top_pages, 'page', 'visitors')} to={to('page')} />
         <StatsList link={Link} title="Entry pages" rows={rows(d.entry_pages, 'page', 'visitors')} to={to('entry')} />

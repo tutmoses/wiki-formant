@@ -54,17 +54,13 @@ interface Figure {
 }
 
 /**
- * The segment's visitors, people unless the segment is agents or all, and what they
- * did. Among people the engaged come second, so the page opens on a different
- * figure from the engaged segment's. They and the bounce rate are drawn from the
- * day engagement was first counted: before it is nothing, not days of no one
- * engaging, and time on page from the day it was first reported.
+ * The segment's visitors and what they did; the engaged are a segment of their
+ * own, not a figure. The bounce rate is drawn from the day engagement was first
+ * counted: before it is nothing, not days of no one engaging, and time on page
+ * from the day it was first reported.
  */
-const figuresOf = ({ previous: p, ...d }: Digest, people: boolean): Figure[] => [
+const figuresOf = ({ previous: p, ...d }: Digest): Figure[] => [
   { label: 'Unique visitors', value: count(d.visitors), delta: change(d.visitors, p.visitors), day: r => r.visitors },
-  ...(people
-    ? [{ label: 'Engaged visitors', value: count(d.engaged), delta: change(d.engaged, p.engaged), day: (r: DigestDay) => r.engaged, from: d.engaged_from ?? '9999' }]
-    : []),
   { label: 'Page views', value: count(d.pageviews), delta: change(d.pageviews, p.pageviews), day: r => r.pageviews },
   {
     label: 'Views per visit',
@@ -103,8 +99,8 @@ const EMPTY: DigestDay = { date: '', visitors: 0, engaged: 0, pageviews: 0, visi
  * day from `first` (a UTC day number) to today. A count's empty day is a zero;
  * a rate's is left out, since no visits is not a bounce rate of nothing.
  */
-export function StatsFigures({ digest, people, first, controls }: { digest: Digest; people: boolean; first: number; controls: ReactNode }) {
-  const figures = useMemo(() => figuresOf(digest, people), [digest, people]);
+export function StatsFigures({ digest, first, controls }: { digest: Digest; first: number; controls: ReactNode }) {
+  const figures = useMemo(() => figuresOf(digest), [digest]);
   // By name, so the chosen figure holds when a new window arrives without a reload.
   const [chosen, choose] = useState(figures[0]!.label);
   const figure = figures.find(f => f.label === chosen) ?? figures[0]!;
