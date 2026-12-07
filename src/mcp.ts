@@ -260,12 +260,6 @@ export interface McpServerConfig {
   /** Appended to the GET refusal so a browser that lands here learns where to go. */
   docsUrl?: string;
   /**
-   * How long, in ms, a modern client may reuse `server/discover`, a list or a
-   * read. The modern era requires the hint on each of those. Defaults to five
-   * minutes: tool and prompt lists only change on deploy.
-   */
-  cacheTtlMs?: number;
-  /**
    * Cap on JSON-RPC batch size. The rate limiter charges one token per HTTP
    * request, before the body is parsed — an unbounded batch would let a single
    * token fan out into thousands of concurrent handler executions, each its own
@@ -289,21 +283,6 @@ export interface McpServerConfig {
   };
   /** Per-request analytics hook. Runs before dispatch; never blocks the response. */
   onCall?: (request: Request, body: unknown) => void;
-  /**
-   * Envelope-level middleware: it may withhold entries before dispatch and
-   * merge its own responses back in afterwards. A payment gate has to sit here
-   * rather than in a handler, because the demand *replaces* the call and the
-   * receipt rides on the envelope.
-   */
-  gate?: (body: unknown) => Promise<EnvelopeGate>;
-}
-
-/** What a `gate` hands back: the body to dispatch, and how to finish. */
-export interface EnvelopeGate {
-  body: RpcRequest | RpcRequest[];
-  /** Every entry withheld — dispatch nothing rather than an empty batch. */
-  empty: boolean;
-  finish(dispatched: object | object[] | null): Promise<object | object[] | null>;
 }
 
 /**
@@ -489,8 +468,7 @@ export function feedbackTool(
 const foundNothing = (data: unknown) =>
   !!data && typeof data === 'object' && (data as { total?: unknown }).total === 0 && Array.isArray((data as { pages?: unknown }).pages);
 
-/** One entry in a JSON-RPC envelope. Exported for an `McpServerConfig.gate`,
- *  which rewrites the envelope before `handleMcp` sees it (acuiq2's x402 gate). */
+/** One entry in a JSON-RPC envelope. */
 export type RpcRequest = { jsonrpc: '2.0'; id: string | number | null; method: string; params?: unknown };
 type RpcId = string | number | null;
 
@@ -523,10 +501,7 @@ const rpcError = (id: RpcId, code: number, message: string, data?: object) => ({
   error: { code, message, ...(data ? { data } : {}) },
 });
 
-/**
- * A tool result envelope. Exported for an envelope gate, which builds the same
- * shape when it withholds a call.
- */
+/** A tool result envelope. */
 const toolText = (
   id: RpcRequest['id'],
   text: string,
@@ -935,7 +910,7 @@ export function mcpRateLimited(retryAfterSec: number, message?: string): Respons
   );
 }
 
-/** The whole POST leg: parse, gate, track, dispatch, and answer with the right status. */
+/** The whole POST leg: parse, track, dispatch, and answer with the right status. */
 export async function mcpResponse(
   request: Request,
   config: McpServerConfig,
@@ -978,9 +953,8 @@ export async function mcpResponse(
   }
   const base = { ...MCP_CORS, ...headroom };
 
-  // Tracked before either era refuses anything: a probe the server turns away,
-  // and a call an agent walked away from behind a gate, are exactly the ones
-  // worth counting.
+  // Tracked before either era refuses anything: a probe the server turns away
+  // is exactly the one worth counting.
   try {
     config.onCall?.(request, body);
   } catch {
@@ -1010,16 +984,6 @@ function isModern(request: Request, body: unknown): boolean {
   );
 }
 
-async function dispatchThroughGate(
-  body: RpcRequest | RpcRequest[],
-  config: McpServerConfig,
-  dispatch: Dispatch,
-): Promise<object | object[] | null> {
-  const gate = await config.gate?.(body);
-  const dispatched = gate?.empty ? null : await handleMcp(gate ? gate.body : body, config, dispatch);
-  return gate ? gate.finish(dispatched) : dispatched;
-}
-
 async function legacyResponse(
   request: Request,
   body: RpcRequest | RpcRequest[],
@@ -1043,7 +1007,7 @@ async function legacyResponse(
     );
   }
 
-  const result = await dispatchThroughGate(body, config, { protocolVersion, era: 'legacy', request });
+  const result = await handleMcp(body, config, { protocolVersion, era: 'legacy', request });
 
   // Notification-only input produces no response bodies; the spec requires a
   // bare 202 there, not a 200 carrying a JSON `null`.
@@ -1072,7 +1036,8 @@ const CACHEABLE = new Set([
   'resources/read',
 ]);
 
-const DEFAULT_CACHE_TTL_MS = 300_000;
+/** How long, in ms, a modern client may reuse a cacheable result: tool and prompt lists only change on deploy. */
+const CACHE_TTL_MS = 300_000;
 
 /** `Mcp-Name` carries the target of the three calls that have one, for a gateway to route on. */
 const NAME_PARAM: Record<string, string> = {
@@ -1117,8 +1082,7 @@ function headerMismatch(
 
 /**
  * A modern result: `resultType` on every one, cache hints on the cacheable ones,
- * and serverInfo in `_meta`, since no handshake carries it. Applied after the
- * gate, so an answer a gate builds in place of a call is shaped the same way.
+ * and serverInfo in `_meta`, since no handshake carries it.
  */
 function modernResult(response: object, method: string, config: McpServerConfig): object {
   if (!('result' in response)) return response;
@@ -1130,9 +1094,9 @@ function modernResult(response: object, method: string, config: McpServerConfig)
       ...result,
       ...(CACHEABLE.has(method)
         ? {
-            ttlMs: config.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS,
-            // Nothing here varies by caller, except a read a gate may have
-            // charged for, which a shared cache must not hand to the next one.
+            ttlMs: CACHE_TTL_MS,
+            // Nothing here varies by caller except a resource read, which a
+            // shared cache must not hand to the next one.
             cacheScope: method === 'resources/read' ? 'private' : 'public',
           }
         : {}),
@@ -1182,11 +1146,7 @@ async function modernResponse(
   const mismatch = headerMismatch(request, body.method, params, requested);
   if (mismatch) return refuse(-32020, mismatch);
 
-  const result = await dispatchThroughGate(body, config, {
-    protocolVersion: requested,
-    era: 'modern',
-    request,
-  });
+  const result = await handleMcp(body, config, { protocolVersion: requested, era: 'modern', request });
   if (result == null) return new Response(null, { status: 202, headers });
 
   const response = modernResult(result, body.method, config) as { error?: { code: number } };

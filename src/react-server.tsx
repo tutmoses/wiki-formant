@@ -24,7 +24,7 @@ import { SEE_ALSO_ID } from './headings.js';
 import { Covered, type CoverFn } from './banner.js';
 import type { License } from './license.js';
 import type { SiteDefinition } from './metadata.js';
-import { followLinkProps, type XAccount } from './social.js';
+import { followLinkProps } from './social.js';
 import { sidebarBootScript } from './sidebar.js';
 import type { Control, FacetControlGroup, MetadataRow } from './taxonomy.js';
 import { safeLinkHref } from './validation.js';
@@ -1259,26 +1259,11 @@ export function DockLink({ href, label, children, link: Link = Anchor }: DockLin
   );
 }
 
-export interface SiteFooterLink {
-  href: string;
-  label: string;
-}
-
 type FooterSite = Pick<SiteDefinition, 'footer' | 'x'>;
 
 export interface SiteFooterProps {
-  /** The site from `defineSite`: its footer's links, owner, licence and note, and its X account. Each prop below stands in for its own. */
-  site?: FooterSite;
-  /** What nothing else on the page links to: about, policies, `llms.txt`. */
-  links?: readonly SiteFooterLink[];
-  /** The site's X account, last in the row as a follow link. */
-  x?: XAccount;
-  /** Who holds the copyright, set as `© <this year> <owner>` ahead of `note`. */
-  owner?: string;
-  /** The licence the content is under, named and linked after the owner. */
-  license?: License;
-  /** The closing line: a disclaimer, a credit. */
-  note?: ReactNode;
+  /** The site from `defineSite`: its footer's links, owner, licence and note, and its X account. */
+  site: FooterSite;
   /** The site's own matter ahead of the links: a manifesto, a mission line. */
   children?: ReactNode;
   className?: string;
@@ -1291,17 +1276,8 @@ export interface SiteFooterProps {
  * X account, and a line naming the owner and the licence. `base.css` draws it
  * on the `--ui-*` tokens.
  */
-export function SiteFooter({
-  site,
-  links = site?.footer?.links ?? [],
-  x = site?.x,
-  owner = site?.footer?.owner,
-  license = site?.footer?.license,
-  note = site?.footer?.note,
-  children,
-  className,
-  link: Link = Anchor,
-}: SiteFooterProps) {
+export function SiteFooter({ site: { footer, x }, children, className, link: Link = Anchor }: SiteFooterProps) {
+  const { links = [], owner, license, note } = footer ?? {};
   return (
     <footer className={className ? `app-footer ${className}` : 'app-footer'}>
       <div className="page-frame app-footer__frame">
@@ -1332,7 +1308,7 @@ export function SiteFooter({
                 .
               </p>
             )}
-            {typeof note === 'string' ? <p>{note}</p> : note}
+            {note !== undefined && <p>{note}</p>}
           </div>
         )}
       </div>
