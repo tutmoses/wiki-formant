@@ -46,11 +46,6 @@ export interface NormaliseLinkOptions {
    * back-link to it. Pass the same Set for every block of a page.
    */
   citedRefs?: Set<number>;
-  /**
-   * Give an empty anchor a synthesised label. On by default; pass `false` to
-   * keep an empty anchor empty.
-   */
-  fallbackText?: boolean;
 }
 
 const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
@@ -85,7 +80,7 @@ function normaliseAnchor(attrs: string, inner: string, opts: NormaliseLinkOption
   }
 
   const safeInner =
-    opts.fallbackText === false || stripTags(inner) ? inner : fallbackAnchorText(href);
+    stripTags(inner) ? inner : fallbackAnchorText(href);
 
   return isInternal
     ? `<a href="${href}"${rest}>${safeInner}</a>`

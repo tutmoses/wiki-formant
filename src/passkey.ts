@@ -83,8 +83,6 @@ export interface PasskeyGateOptions {
   rpName: string;
   /** Default `PASSKEY_COOKIE`, whose holder's visits the analytics leave out. */
   cookie?: string;
-  /** How long a sign-in lasts. Default 90 days. */
-  sessionDays?: number;
 }
 
 export interface PasskeyGate {
@@ -107,10 +105,13 @@ export interface PasskeyGate {
   signOut(request: Request): Promise<Response>;
 }
 
+/** How long a sign-in lasts. */
+const SESSION_DAYS = 90;
+
 /** Any request that fails is told only that it failed. */
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
-export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE, sessionDays = 90 }: PasskeyGateOptions): PasskeyGate {
+export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE }: PasskeyGateOptions): PasskeyGate {
   const setCookie = (value: string, maxAge: number, secure: boolean) => {
     const attrs = [`${cookie}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
     if (secure) attrs.push('Secure');
@@ -118,8 +119,8 @@ export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE, sessio
   };
 
   async function session(passkeyId: string, secure: boolean) {
-    const value = await issue(sql, 'session', sessionDays * DAY, undefined, passkeyId);
-    return setCookie(value, sessionDays * 86_400, secure);
+    const value = await issue(sql, 'session', SESSION_DAYS * DAY, undefined, passkeyId);
+    return setCookie(value, SESSION_DAYS * 86_400, secure);
   }
 
   const cookieOf = (request: Request) =>

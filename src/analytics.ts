@@ -431,12 +431,6 @@ export interface DigestOptions {
   siblings?: string[];
   gaps?: Gap[];
   /**
-   * The site's own agents, left out of `agents`, `top_agents`,
-   * `agent_tool_calls`, the searches and the gaps, matched inside the user agent. The default is the
-   * studio's own tools.
-   */
-  ownAgents?: string[];
-  /**
    * Narrows every figure to the visits that pass, and the events to their
    * visitors; an agent passes as `AGENT_TEST` has it. Under the `agents`
    * segment the visitors, page views, visits, bounces and entry pages are the agents'
@@ -565,7 +559,7 @@ export interface Digest {
  */
 export async function digest(
   sql: Sql,
-  { site = '', days, handle, siblings = [], gaps = [SEARCH_GAPS], ownAgents = ['radix-studio'], filter = {} }: DigestOptions,
+  { site = '', days, handle, siblings = [], gaps = [SEARCH_GAPS], filter = {} }: DigestOptions,
 ): Promise<Digest> {
   // The window is the database's clock, which stamped the rows; the app's can run behind it.
   // All time is a century: further back than any row, and still an int to Postgres.
@@ -590,7 +584,9 @@ export async function digest(
   const agentTests = given.map(([k, v]) => AGENT_TEST[k](v));
   const day = (at: string) => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
   /** The site's own agents, as a test on a user agent. */
-  const own = $(ownAgents.map(a => `%${a}%`));
+  // The studio's own tools are left out of `agents`, `top_agents`,
+  // `agent_tool_calls`, the searches and the gaps, matched inside the user agent.
+  const own = $(['%radix-studio%']);
   const probes = $(PROBES.map(a => `%${a}%`));
   const ours = (ua = `props->>'ua'`) => `coalesce(${ua}, '') ILIKE ANY(${own}::text[])`;
 

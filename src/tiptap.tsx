@@ -394,8 +394,6 @@ export interface TabsClassNames {
 export interface TabsOptions {
   classNames?: TabsClassNames;
   icons?: { add?: ReactNode; remove?: ReactNode };
-  /** Names a newly added tab. Receives the 1-based position. */
-  tabLabel?: (index: number) => string;
 }
 
 /** The classes `base.css` draws the tab editor with, each replaceable. */
@@ -418,7 +416,6 @@ const TABS_CLASSES: Required<TabsClassNames> = {
 export function createTabs({
   classNames: own = {},
   icons: ownIcons = {},
-  tabLabel = i => `Tab ${i}`,
 }: TabsOptions = {}) {
   const classNames = { ...TABS_CLASSES, ...own };
   const icons = { add: '+', remove: '×', ...ownIcons };
@@ -456,7 +453,7 @@ export function createTabs({
         .focus()
         .insertContentAt(end, {
           type: 'tabItem',
-          attrs: { title: tabLabel(tabs.length + 1) },
+          attrs: { title: `Tab ${tabs.length + 1}` },
           content: [{ type: 'paragraph' }],
         })
         .run();

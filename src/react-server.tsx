@@ -1195,15 +1195,13 @@ export interface NotFoundProps {
   site: Pick<SiteDefinition, 'notFound'>;
   /** A site's router link, for the way on. */
   link?: WikiLinkComponent;
-  /** The way on's classes: `.btn-primary`, as `RouteError`'s Try again, unless given. */
-  buttonClassName?: string;
 }
 
 /**
  * What `not-found.tsx` draws: "Page not found" as the page's one heading, the
  * site's line on it, and the way on, an `EmptyState` in `.not-found`.
  */
-export function NotFound({ site, link, buttonClassName = 'btn-primary' }: NotFoundProps) {
+export function NotFound({ site, link }: NotFoundProps) {
   const Link = link ?? Anchor;
   const home = site.notFound?.home ?? { href: '/', label: 'Home' };
   return (
@@ -1211,7 +1209,7 @@ export function NotFound({ site, link, buttonClassName = 'btn-primary' }: NotFou
       as="h1"
       title="Page not found"
       description={site.notFound?.description}
-      action={<Link href={home.href} className={buttonClassName}>{home.label}</Link>}
+      action={<Link href={home.href} className="btn-primary">{home.label}</Link>}
       className="not-found"
     />
   );

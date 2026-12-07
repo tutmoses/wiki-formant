@@ -48,7 +48,6 @@ export interface QueueOptions<P extends QueuePage> {
   /** The facts a page's category requires, by key and label. */
   required?: (tagPath: string) => readonly { key: string; label: string }[];
   nowMs: number;
-  maxAgeDays?: number;
   /** How a page is stamped as checked here, closing the outdated queue's description. */
   verify?: string;
   /** The ids a block names its pages by, for a list that picks pages by id rather than by link. */
@@ -67,7 +66,6 @@ const REF_URL = /"url":"https?:/g;
  * content for both the links in and the sources out.
  */
 export function maintenanceQueues<P extends QueuePage>(pages: readonly P[], o: QueueOptions<P>): MaintenanceQueue[] {
-  const maxAgeDays = o.maxAgeDays ?? DEFAULT_MAX_AGE_DAYS;
   const ids = new Set(pages.map(p => p.id));
   const linkedPaths = new Set<string>();
   const linkedIds = new Set<string>();
@@ -101,9 +99,9 @@ export function maintenanceQueues<P extends QueuePage>(pages: readonly P[], o: Q
     {
       key: 'outdated',
       title: 'Outdated',
-      description: `Not checked or changed in ${maxAgeDays} days. Re-check the facts against current sources${o.verify ? `, then ${o.verify}` : ''}.`,
+      description: `Not checked or changed in ${DEFAULT_MAX_AGE_DAYS} days. Re-check the facts against current sources${o.verify ? `, then ${o.verify}` : ''}.`,
       items: pages
-        .filter(p => isStale(p, o.nowMs, maxAgeDays))
+        .filter(p => isStale(p, o.nowMs))
         .map(p => {
           const age = freshnessAge(p, o.nowMs);
           return item(p, age === null ? 'never dated' : `${age} days`);

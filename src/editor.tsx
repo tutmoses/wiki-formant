@@ -669,8 +669,6 @@ export interface WikiEditorOptions {
   proseClass: string;
   /** Upload a chosen file and resolve its URL; throw with the reason it failed. The route is the app's. */
   uploadImage: (file: File) => Promise<string>;
-  /** Debounce before `onChange` fires, in ms. */
-  debounceMs?: number;
 }
 
 export interface WikiEditorState {
@@ -693,7 +691,6 @@ export function useWikiEditor({
   nodes = [],
   proseClass,
   uploadImage,
-  debounceMs = 150,
 }: WikiEditorOptions): WikiEditorState {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<UploadState>(UPLOAD_IDLE);
@@ -729,7 +726,7 @@ export function useWikiEditor({
       pendingRef.current = setTimeout(() => {
         pendingRef.current = null;
         onChangeRef.current(editor.getHTML());
-      }, debounceMs);
+      }, 150);
     },
     // Flush a pending edit on blur, so a quick Save — which blurs the editor
     // before the click fires — never drops the final keystroke. A blur with no

@@ -18,8 +18,6 @@ export interface CategoryReader<P> {
 export interface CategoryOptions {
   /** A page's address. Defaults to `wikiPath`; a wiki mounted under a prefix adds it. */
   href?: (tagPath: string, slug: string) => string;
-  /** How many of a section's own pages its card lists. */
-  cardPages?: number;
   /** The most pages one category reads. */
   limit?: number;
 }
@@ -49,8 +47,10 @@ export async function categoryView<P extends FacetablePage & { tagPath: string; 
   { tree, taxonomy, pages: reader }: { tree: WikiTree<WikiNode>; taxonomy: Taxonomy; pages: CategoryReader<P> },
   tagPath: string,
   query: CategoryQuery,
-  { href = wikiPath, cardPages = 6, limit = 2000 }: CategoryOptions = {},
+  { href = wikiPath, limit = 2000 }: CategoryOptions = {},
 ) {
+  /** How many of a section's own pages its card lists. */
+  const cardPages = 6;
   const resolved = tree.resolve(tagPath);
   const order = (path: string, sort: 'title' | 'recent'): ListSort =>
     sort === 'recent' && tree.metadataKeys(path).some(k => k.key === 'date' && k.type === 'date') ? 'date' : sort;

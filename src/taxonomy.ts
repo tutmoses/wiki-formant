@@ -128,8 +128,6 @@ export interface TaxonomyConfig {
    * filters is the tell that a project grew a second one.
    */
   href?: (tagPath: string, state: CategoryState) => string;
-  /** Below this a category fits on a screen or two; above it, readers need an index. */
-  alphaIndexMinPages?: number;
 }
 
 /**
@@ -155,7 +153,8 @@ export function hrefBuilder(prefix = ''): (tagPath: string, state: CategoryState
 /** Categories mounted at the root. */
 export const defaultHref = hrefBuilder();
 
-const DEFAULT_ALPHA_INDEX_MIN_PAGES = 40;
+/** Below this a category fits on a screen or two; above it, readers need an index. */
+const ALPHA_INDEX_MIN_PAGES = 40;
 
 /** A key's value as text. Metadata is untyped JSON, and a number or a list stored under a key must not throw. */
 /** A metadata value as the facts panel shows it: trimmed text or a number, else ''. @internal */
@@ -243,7 +242,6 @@ export interface Taxonomy {
 
 export function createTaxonomy(config: TaxonomyConfig): Taxonomy {
   const href = config.href ?? defaultHref;
-  const minPages = config.alphaIndexMinPages ?? DEFAULT_ALPHA_INDEX_MIN_PAGES;
 
   const facetKeys = (tagPath: string): MetadataKeyDefinition[] =>
     config.getMetadataKeys(tagPath).filter(k => k.type === 'select');
@@ -262,7 +260,7 @@ export function createTaxonomy(config: TaxonomyConfig): Taxonomy {
     return pages.filter(p => matches(p, filters, letter));
   };
 
-  const needsAlphaIndex = (pageCount: number) => pageCount >= minPages;
+  const needsAlphaIndex = (pageCount: number) => pageCount >= ALPHA_INDEX_MIN_PAGES;
 
   /**
    * Facet values with counts. Each facet is counted over the set narrowed by

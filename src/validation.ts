@@ -180,17 +180,6 @@ const okLimit = (value: unknown, max: number): boolean =>
 
 const optionalString = (v: unknown): boolean => v === undefined || typeof v === 'string';
 
-export interface CoreAtomicValidatorOptions {
-  /**
-   * Whether one `pageIds` entry is an id this wiki can look up. The format is
-   * each wiki's own — a cuid, an Int read back with `Number()`, a
-   * `section/slug` — so the default accepts any string.
-   */
-  pageId?: (id: string) => boolean;
-  /** Default `MAX_BLOCK_ROWS`. */
-  maxRows?: number;
-}
-
 /**
  * The leaf checks for the core types, as one function a repo's `validateAtomic`
  * falls through to: `default: return core(b)`. False for any type outside the
@@ -201,20 +190,17 @@ export interface CoreAtomicValidatorOptions {
  * `count` and `pages` the same. A scope field (`tagPath`, `section`, `under`)
  * is a string when present, and `pageId` checks a list's picked keys too.
  */
-function coreAtomicValidator(
-  opts: CoreAtomicValidatorOptions = {},
-): (block: Record<string, unknown>) => boolean {
-  const { pageId = () => true, maxRows = MAX_BLOCK_ROWS } = opts;
+function coreAtomicValidator(pageId: (id: string) => boolean): (block: Record<string, unknown>) => boolean {
   return b => {
     switch (b.type) {
       case 'content':
         return typeof b.text === 'string';
       case 'recentPages':
-        return okLimit(b.limit, maxRows) && optionalString(b.tagPath) && optionalString(b.section);
+        return okLimit(b.limit, MAX_BLOCK_ROWS) && optionalString(b.tagPath) && optionalString(b.section);
       case 'pageList':
         return (
           Array.isArray(b.pageIds) &&
-          b.pageIds.length <= maxRows &&
+          b.pageIds.length <= MAX_BLOCK_ROWS &&
           b.pageIds.every(id => typeof id === 'string' && pageId(id))
         );
       case 'list':
@@ -222,9 +208,9 @@ function coreAtomicValidator(
           (LIST_SOURCES as readonly unknown[]).includes(b.source) &&
           (b.show === 'links' || b.show === 'cards') &&
           optionalString(b.under) &&
-          (b.count === undefined || okLimit(b.count, maxRows)) &&
+          (b.count === undefined || okLimit(b.count, MAX_BLOCK_ROWS)) &&
           (b.pages === undefined ||
-            (Array.isArray(b.pages) && b.pages.length <= maxRows && b.pages.every(id => typeof id === 'string' && pageId(id))))
+            (Array.isArray(b.pages) && b.pages.length <= MAX_BLOCK_ROWS && b.pages.every(id => typeof id === 'string' && pageId(id))))
         );
       case 'codeTabs':
         return validateCodeTabs(b.tabs);
@@ -383,9 +369,12 @@ export interface BlockModelOptions<B extends { id: string; type: string }> {
   defaults: Record<B['type'], () => Omit<B, 'id'>>;
   /** The wiki's own leaf checks, and any core check it narrows (`list: (b, core) => core(b) && isSection(b.under)`). */
   checks?: Partial<Record<B['type'], LeafCheck>>;
-  /** What `coreAtomicValidator` takes. */
+  /**
+   * Whether one `pageIds` entry is an id this wiki can look up. The format is
+   * each wiki's own — a cuid, an Int read back with `Number()`, a
+   * `section/slug` — so the default accepts any string.
+   */
   pageId?: (id: string) => boolean;
-  maxRows?: number;
 }
 
 /**
@@ -394,9 +383,9 @@ export interface BlockModelOptions<B extends { id: string; type: string }> {
  * with its issues. A new kind of block costs a default and a check.
  */
 export function defineBlocks<B extends { id: string; type: string }>(opts: BlockModelOptions<B>) {
-  const { defaults, checks = {}, pageId, maxRows } = opts;
+  const { defaults, checks = {}, pageId = () => true } = opts;
   const types = Object.keys(defaults) as B['type'][];
-  const core = coreAtomicValidator({ ...(pageId ? { pageId } : {}), ...(maxRows ? { maxRows } : {}) });
+  const core = coreAtomicValidator(pageId);
   const isAtomic = (type: string): boolean => type !== 'columns' && type !== 'infobox';
   const validator = createBlockValidator({
     isKnownType: t => t in defaults,

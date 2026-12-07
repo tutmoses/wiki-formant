@@ -41,15 +41,13 @@ export function freshnessAge(page: FreshnessInput, now: number): number | null {
   return daysSince(page.lastVerifiedAt ?? page.updatedAt, now);
 }
 
-/** Stale when undated, or checked longer ago than `maxAgeDays`. */
-export function isStale(page: FreshnessInput, now: number, maxAgeDays = DEFAULT_MAX_AGE_DAYS): boolean {
+/** Stale when undated, or checked longer ago than `DEFAULT_MAX_AGE_DAYS`. */
+export function isStale(page: FreshnessInput, now: number): boolean {
   const age = freshnessAge(page, now);
-  return age === null || age > maxAgeDays;
+  return age === null || age > DEFAULT_MAX_AGE_DAYS;
 }
 
 export interface FreshnessOptions {
-  /** Older than this, unverified, and the page is stale. */
-  maxAgeDays?: number;
   /**
    * What the notice asks a reader to re-check the facts against: `current
    * sources` unless the wiki has more to name. The two Radix wikis add the live
@@ -81,9 +79,9 @@ function freshnessNotice(page: FreshnessInput, against = 'current sources'): str
 export function freshnessBanner(
   page: FreshnessInput,
   nowMs: number,
-  { maxAgeDays = DEFAULT_MAX_AGE_DAYS, against }: FreshnessOptions = {},
+  { against }: FreshnessOptions = {},
 ): { id: string; type: 'banner'; variant: 'outdated'; text: string } | null {
-  if (!isStale(page, nowMs, maxAgeDays)) return null;
+  if (!isStale(page, nowMs)) return null;
   return { id: '__freshness__', type: 'banner', variant: 'outdated', text: freshnessNotice(page, against) };
 }
 
