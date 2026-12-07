@@ -24,7 +24,6 @@
 
 import { SIDEBAR_ATTRIBUTE, SIDEBAR_BREAKPOINT, SIDEBAR_KEY } from './sidebar.js';
 import { activateTabGroups, addCopyButtons, hydrateTweetEmbeds, onTweetResize, sizeTweetEmbed, sortTables, startBeacon } from './dom.js';
-import { comboboxAria, type ComboboxAria } from './combobox.js';
 import { EmptyState } from './empty-state.js';
 import { cx } from './html.js';
 import type { WikiLinkComponent } from './react-server.js';
@@ -476,14 +475,29 @@ export interface TypeaheadState<T> {
   /** Drop everything. For a pick, or a closing popover. */
   reset: () => void;
   /**
-   * The listbox contract, ready to spread: `inputProps` on the field,
-   * `listProps` on the results container, `optionProps(i)` on each row.
+   * The listbox contract a typeahead owes a screen reader, ready to spread:
+   * `inputProps` on the field, `listProps` on the `role="listbox"` container,
+   * `optionProps(i)` on each `role="option"` row, and `aria-activedescendant`,
+   * which announces the highlighted row as the reader arrows through it. A
+   * combobox without it is a text field that silently changes what Enter does.
    *
    * Pass a `listKey` when one hook feeds more than one rendered list — a header
    * with a desktop and a mobile field renders both into the same document, and
-   * one id set across the two duplicates every option id.
+   * one id set across the two duplicates every option id. `open` is false
+   * while the surface hides a list the hook still holds, so the field claims
+   * no list that is not in the document.
    */
-  combobox: (listKey?: string, open?: boolean) => ComboboxAria;
+  combobox: (listKey?: string, open?: boolean) => {
+    inputProps: {
+      role: 'combobox';
+      'aria-expanded': boolean;
+      'aria-controls': string;
+      'aria-autocomplete': 'list';
+      'aria-activedescendant': string | undefined;
+    };
+    listProps: { id: string; role: 'listbox' };
+    optionProps: (index: number) => { id: string; role: 'option'; 'aria-selected': boolean };
+  };
 }
 
 /**
@@ -604,9 +618,25 @@ export function useTypeahead<T>({
   // The ids have to be stable per mount and unique per surface; `useId` is what
   // makes a second typeahead on the same page legal.
   const baseId = useId();
-  const combobox = useCallback(
-    (listKey?: string, open?: boolean) =>
-      comboboxAria({ baseId, listKey, count: items.length, highlight, open }),
+  const combobox = useCallback<TypeaheadState<T>['combobox']>(
+    (listKey, open = true) => {
+      const list = listKey ? `${baseId}-${listKey}` : `${baseId}-list`;
+      const expanded = open && items.length > 0;
+      // Omitted rather than emptied when nothing is highlighted or the list is
+      // closed: an id that resolves to no element is worse than no attribute.
+      const active = expanded && highlight >= 0 && highlight < items.length;
+      return {
+        inputProps: {
+          role: 'combobox',
+          'aria-expanded': expanded,
+          'aria-controls': list,
+          'aria-autocomplete': 'list',
+          'aria-activedescendant': active ? `${list}-opt-${highlight}` : undefined,
+        },
+        listProps: { id: list, role: 'listbox' },
+        optionProps: index => ({ id: `${list}-opt-${index}`, role: 'option', 'aria-selected': index === highlight }),
+      };
+    },
     [baseId, items.length, highlight],
   );
 

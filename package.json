@@ -107,11 +107,6 @@
       "import": "./dist/blocks.js",
       "default": "./dist/blocks.js"
     },
-    "./combobox": {
-      "types": "./dist/combobox.d.ts",
-      "import": "./dist/combobox.js",
-      "default": "./dist/combobox.js"
-    },
     "./crawlers": {
       "types": "./dist/crawlers.d.ts",
       "import": "./dist/crawlers.js",
