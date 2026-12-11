@@ -46,6 +46,18 @@ export function pgPoolConfig(url: string | undefined): PgPoolConfig {
 }
 
 /**
+ * The adapter options naming the Postgres schema an app's tables are in: the
+ * URL's `schema` parameter, the one the Prisma CLI reads too. Prisma writes
+ * `"public"` into every query unless its adapter names another, so an app
+ * whose database is a schema of a shared one hands this to `new PrismaPg()`.
+ * Raw SQL finds the same tables by its role's `search_path`.
+ */
+export function pgSchema(url: string | undefined): { schema?: string } {
+  const schema = url ? new URL(url).searchParams.get('schema') : null;
+  return schema ? { schema } : {};
+}
+
+/**
  * What every app's prisma.config.ts hands `defineConfig`, from the folder the
  * file sits in: `defineConfig(prismaConfig(import.meta.dirname))`.
  *

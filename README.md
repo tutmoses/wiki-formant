@@ -885,7 +885,7 @@ It declares the page frame (`--content-width` 120rem for every page, `--sidebar-
 
 ## Database and scripts
 
-`wiki-formant/db`: `pgPoolConfig(url)`, ten clients on the 6543 transaction pooler and three on the 5432 session pooler, over verified TLS; `pgSsl`, the `ssl` option for a script that opens its own `pg` client, which is unencrypted without it; and `prismaConfig(root, schema?)`, which prefers `DIRECT_URL`, since the Prisma CLI hangs on the transaction pooler.
+`wiki-formant/db`: `pgPoolConfig(url)`, ten clients on the 6543 transaction pooler and three on the 5432 session pooler, over verified TLS; `pgSsl`, the `ssl` option for a script that opens its own `pg` client, which is unencrypted without it; `pgSchema(url)`, the `PrismaPg` options naming the URL's `?schema=`, for an app whose tables are a schema of a shared database; and `prismaConfig(root, schema?)`, which prefers `DIRECT_URL`, since the Prisma CLI hangs on the transaction pooler.
 
 ```ts
 // prisma.config.ts
