@@ -1,0 +1,13 @@
+// Shipped by wiki-formant (`npx prisma-models`). Edit it there, not here:
+// `prisma-models --check` fails on a copy that has drifted.
+//
+// The budgets wiki-formant/rate-limit's `sharedRateLimit` holds for every
+// instance at once. It owns the SQL and names the table as written, so it
+// carries no @@map.
+
+model RateLimit {
+  key String   @id // sha-256 of the budget's name and the caller's network, hex
+  tat DateTime @db.Timestamptz(6) // when the bucket is next full; a row past it is swept
+
+  @@index([tat])
+}

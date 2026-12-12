@@ -29,7 +29,7 @@ import {
 
 import { PASSKEY_COOKIE, type Sql } from './analytics.js';
 import { SIGN_IN_UNAVAILABLE } from './http.js';
-import { clientKey, rateLimit, rateLimitedResponse } from './rate-limit.js';
+import { rateLimitedResponse, sharedLimitClient } from './rate-limit.js';
 
 export type { Sql };
 
@@ -149,7 +149,7 @@ export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE }: Pass
     },
 
     async route(request) {
-      const limited = rateLimit(clientKey('passkey', request.headers), { capacity: 10, refillPerSec: 0.2 });
+      const limited = await sharedLimitClient(sql, 'passkey', request.headers, { capacity: 10, refillPerSec: 0.2 });
       if (!limited.ok) return rateLimitedResponse(limited.retryAfterSec);
 
       // The browser writes the page's origin into what it signs, and binds the

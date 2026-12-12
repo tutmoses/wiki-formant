@@ -1,15 +1,18 @@
 // rate-limit.ts — the token bucket every agent surface shares.
 //
-// In-memory, so it survives across requests within one serverless instance and
-// resets on a cold start. That is the right bar for the anonymous read surfaces
-// this guards: it bounds a script without needing a Redis round-trip on the hot
-// path. Swap for a shared store only when multi-instance sharing actually
-// matters.
+// `rateLimit` is in-memory, so it survives across requests within one
+// serverless instance and resets on a cold start. That is the right bar for the
+// anonymous read surfaces it guards: it bounds a script without a database
+// round-trip on the hot path. A budget a caller must not renew by landing on
+// another instance — a sign-in challenge, a creation ceiling everyone shares —
+// is `sharedRateLimit`, the same bucket held in the app's own Postgres.
 //
 // Framework binding stays with the caller. Turning a verdict into a 429, and
 // getting at the request headers in the first place, is four lines of whatever
 // framework you are in — and importing one here would cost this package its
 // zero-dependency guarantee.
+
+import type { Sql } from './analytics.js';
 
 export interface RateLimitOptions {
   /** Bucket capacity: the peak burst a caller may spend at once. */
@@ -175,6 +178,67 @@ export function clientKey(prefix: string, headers: HeaderReader): string {
 export function limitClient(prefix: string, headers: HeaderReader, opts: RateLimitOptions): RateLimitResult {
   return rateLimit(clientKey(prefix, headers), opts);
 }
+
+// ---- the shared budget ------------------------------------------------------
+
+/** What a shared budget takes: `rateLimit`'s rate, without `blockMs` or `cost`. */
+export type SharedRateLimitOptions = Pick<RateLimitOptions, 'capacity' | 'refillPerSec'>;
+
+const sha256 = async (text: string) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), b =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+
+/**
+ * `rateLimit` held in the database, so every instance spends from one bucket.
+ *
+ * An in-memory bucket is one per instance, and a caller whose requests land on
+ * many instances spends each afresh. Where that matters — a sign-in challenge,
+ * a ceiling every caller shares — the bucket is a row of "RateLimit"
+ * (`npx prisma-models rate-limit`), spent in one statement: GCRA, the bucket
+ * held as the moment it would next be full. A refusal reads that moment back
+ * for its wait.
+ *
+ * The key is stored as its SHA-256, so the table names no address, and a row
+ * whose bucket is full again is swept as any call passes, since it says no more
+ * than an absent row does.
+ */
+export async function sharedRateLimit(sql: Sql, key: string, opts: SharedRateLimitOptions): Promise<RateLimitResult> {
+  const id = await sha256(key);
+  // Seconds one token takes to come back, and that a full bucket spans.
+  const step = 1 / opts.refillPerSec;
+  const span = opts.capacity * step;
+  const [spent] = (await sql(
+    `WITH swept AS (DELETE FROM "RateLimit" WHERE tat < now() AND key <> $1)
+     INSERT INTO "RateLimit" AS r (key, tat) VALUES ($1, now() + make_interval(secs => $2::float8))
+     ON CONFLICT (key) DO UPDATE SET tat = GREATEST(r.tat, now()) + make_interval(secs => $2::float8)
+       WHERE GREATEST(r.tat, now()) + make_interval(secs => $2::float8) <= now() + make_interval(secs => $3::float8)
+     RETURNING extract(epoch FROM tat - now())::float8 AS ahead`,
+    id,
+    step,
+    span,
+  )) as { ahead: number }[];
+  // A thousandth of a token's grace, for the stored time's rounding.
+  if (spent) return { ok: true, remaining: Math.floor(opts.capacity - spent.ahead / step + 1e-3) };
+  const [held] = (await sql(
+    'SELECT extract(epoch FROM tat - now())::float8 AS ahead FROM "RateLimit" WHERE key = $1',
+    id,
+  )) as { ahead: number }[];
+  return { ok: false, retryAfterSec: Math.max(1, Math.ceil((held?.ahead ?? span) + step - span)) };
+}
+
+/** `sharedRateLimit` on the caller's network under `prefix`, as `limitClient` is `rateLimit`'s. */
+export function sharedLimitClient(sql: Sql, prefix: string, headers: HeaderReader, opts: SharedRateLimitOptions): Promise<RateLimitResult> {
+  return sharedRateLimit(sql, clientKey(prefix, headers), opts);
+}
+
+/**
+ * Whether a verdict is a caller's first spend from a full bucket. Past a
+ * ceiling every caller shares, letting these through still admits someone
+ * new, so one caller who fills the ceiling cannot shut everyone else out.
+ */
+export const untouched = (result: RateLimitResult, opts: SharedRateLimitOptions): boolean =>
+  result.ok && result.remaining >= opts.capacity - 1;
 
 /** The message a 429 body carries, so every surface refuses in the same words. */
 export function retryMessage(retryAfterSec: number): string {

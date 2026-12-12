@@ -292,6 +292,7 @@ if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
 - `listEnvelope` is the shape every listing answers with, tool or route, its `note` on an empty page.
 - `rateLimit` is an in-memory token bucket; `blockMs` blocks an abusive key outright across every bucket naming it. `cost` spends more than one token on a call, which is how `mcpResponse` charges a batch for each call it carries. `clientIp` reads `x-real-ip` first, then the leftmost `x-forwarded-for`; `clientKey` and `limitClient` key a caller by `clientNetwork`, its IPv4 address or its IPv6 /64, since one host can rotate through a whole /64. `MCP_RATE_LIMIT` is the MCP servers' budget.
+- `sharedRateLimit(sql, key, opts)` and `sharedLimitClient(sql, prefix, headers, opts)` are the same bucket held in the app's Postgres (`npx prisma-models rate-limit`), for a budget a caller must not renew by landing on another instance: sign-in challenges, creation. One statement a call; the key is stored hashed. `untouched(verdict, opts)` is a caller's first spend from a full bucket, which a ceiling every caller shares still admits, so filling it shuts no one else out.
 
 ## React
 
@@ -812,7 +813,7 @@ return (
 );
 ```
 
-- There is no sign-up: every passkey is saved from a single-use link `npx passkey-invite` prints. A passkey is bound to its host. Deleting a `Passkey` row signs out every session it opened. Tokens are kept only as hashes (`prisma/passkey.prisma`).
+- There is no sign-up: every passkey is saved from a single-use link `npx passkey-invite` prints. A passkey is bound to its host. Deleting a `Passkey` row signs out every session it opened. Tokens are kept only as hashes (`prisma/passkey.prisma`). Its challenges spend a shared budget, so the app also needs `prisma/rate-limit.prisma`.
 - A challenge store that does not answer is a 503 (`SIGN_IN_UNAVAILABLE`, `wiki-formant/http`), never a refused passkey.
 - `gate.signedIn(cookie)` is a page's check and `gate.allows(request)` a write route's.
 - `statsQuery` reads `?days=` (1, 7, 30, 90, 365 or all) and the narrowings `?segment=`, `?page=`, `?entry=`, `?source=`, `?country=`, `?device=`, which stack and recount every figure from the visits that pass.
@@ -834,14 +835,14 @@ const claims = await verifySession<{ id: string }>(bearerToken(request.headers) 
 
 const tools = rolaLoginTools({
   site: 'the wiki', dAppDefinitionAddress, origin: SITE_URL, tokenTtlSec: 7 * 86400, writeTools: 'create_page / edit_page',
-  generateChallenge: rola.generateChallenge,
+  generateChallenge: rola.generateChallenge, sql,
   login: async signed => issueToken(signed),   // { token, expiresAt, ...shown }; throw McpToolError to refuse
   notes: { sign: { address: 'your virtual account; its key must be an on-ledger owner_keys entry' } },
 });
 ```
 
 - A challenge is spent by one conditional delete whatever the outcome, so one signature cannot pass twice; making one purges the expired. Only an account proof signs in. Verification pins HS256.
-- `rolaLoginTools` gives `get_challenge` (the exact message to sign, naming the dApp definition address and the origin `rolaOriginCheck` looks for) and `login`, whose refusal says to fetch a new challenge. `notes.challenge`, `notes.sign` and `notes.address` add a surface's own lines. `get_challenge` spends the caller's `challengeLimit`, `CHALLENGE_LIMIT` (10, then one every 30 s) unless given, on top of the endpoint's own budget.
+- `rolaLoginTools` gives `get_challenge` (the exact message to sign, naming the dApp definition address and the origin `rolaOriginCheck` looks for) and `login`, whose refusal says to fetch a new challenge. `notes.challenge`, `notes.sign` and `notes.address` add a surface's own lines. `get_challenge` spends the caller's `challengeLimit`, `CHALLENGE_LIMIT` (10, then one every 30 s) unless given, on top of the endpoint's own budget, through `sharedLimitClient` on the `sql` it is handed.
 
 `wiki-formant/rola-client` is the browser's half: `loadRadixWallet` imports `@radixdlt/radix-dapp-toolkit` (an optional peer) on first use, hands it the `challenge`, asks for `accounts` (`'one'`, the default, or `'some'`) with a proof, and calls `onProof(signedChallenge, response)` with a fresh answer's first account, never on the replay of a cached wallet; what `onProof` throws goes to `onError`, so the wallet's request still settles. It returns the toolkit for the site to mirror `walletData$` and send transactions.
 
@@ -917,7 +918,7 @@ npx check-classes [--warn] [--compositions] [--unused] [--restated]   # a classN
 npx check-pages https://radix.wiki            # the served HTML of every sitemap page
 npx analytics-digest --days 7 [--gap "Symptom Miss:term"]
 npx passkey-invite https://caper.network/stats [--days n]
-npx prisma-models [analytics|passkey|wiki] [--check] [--in prisma/schema.prisma --tenant]
+npx prisma-models [analytics|passkey|rate-limit|wiki] [--check] [--in prisma/schema.prisma --tenant]
 npx fts-ddl '"WikiPage"'                      # rebuild search_tsv and its index over DIRECT_URL
 npx indexnow https://radix.wiki [--hours 6 | --all]
 npx mark-verified <tagPath> <slug> | --all <tagPath> [--invalidate wiki]
