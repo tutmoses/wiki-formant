@@ -82,14 +82,13 @@ export interface RobotsGroup {
 }
 
 /**
- * The agent surface an S10 origin serves, allowed in every group. A path
- * missing from one group is
- * an endpoint the origin advertises and then closes to the callers it named.
+ * The agent surface an S10 origin serves, with its MCP endpoint, allowed in
+ * every group. A path missing from one group is an endpoint the origin
+ * advertises and then closes to the callers it named.
  *
  * @internal
  */
 const AGENT_SURFACE_PATHS: readonly string[] = [
-  '/api/mcp',
   '/llms.txt',
   '/openapi.json',
   '/.well-known/',
@@ -125,12 +124,14 @@ const SEARCH_ENGINES: readonly string[] = ['Googlebot', 'Bingbot'];
 export function crawlerRules(opts: {
   allow: string | string[];
   disallow: string | string[];
-  /** Beyond `AGENT_SURFACE_PATHS`, which every group gets regardless. */
+  /** Beyond `AGENT_SURFACE_PATHS` and `mcpPath`, which every group gets regardless. */
   aiAllow?: string | string[];
+  /** The origin's MCP endpoint. Defaults to `/api/mcp`. */
+  mcpPath?: string;
   /** What search engines are refused beyond `disallow`. `/*.md$` always is. */
   searchDisallow?: string | string[];
 }): RobotsGroup[] {
-  const aiAllow = [...new Set([...[opts.aiAllow ?? []].flat(), ...AGENT_SURFACE_PATHS])];
+  const aiAllow = [...new Set([...[opts.aiAllow ?? []].flat(), opts.mcpPath ?? '/api/mcp', ...AGENT_SURFACE_PATHS])];
   const disallow = [...new Set([...[opts.disallow].flat(), ...RSC_DISALLOW])];
   const searchDisallow = [...new Set([...disallow, '/*.md$', ...[opts.searchDisallow ?? []].flat()])];
   return [
