@@ -147,9 +147,25 @@ export function clientIp(headers: HeaderReader): string {
   );
 }
 
-/** `prefix:ip` — the key `rateLimit` expects for a per-IP gate. */
+/**
+ * The network a budget belongs to: an IPv4 address, or an IPv6 address's /64.
+ * One host is handed a whole /64 and can rotate through it at no cost, so a
+ * budget per IPv6 address is no budget.
+ */
+export function clientNetwork(ip: string): string {
+  // An IPv4 address, or one carried in IPv6 (`::ffff:1.2.3.4`), is its own.
+  const v4 = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/)?.[1];
+  if (v4 || !ip.includes(':')) return v4 ?? ip;
+  const [head = '', tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map(g => (parseInt(g, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
+/** `prefix:network` — the key `rateLimit` expects for a per-caller gate (`clientNetwork`). */
 export function clientKey(prefix: string, headers: HeaderReader): string {
-  return `${prefix}:${clientIp(headers)}`;
+  return `${prefix}:${clientNetwork(clientIp(headers))}`;
 }
 
 /**

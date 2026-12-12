@@ -291,7 +291,7 @@ if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 ```
 
 - `listEnvelope` is the shape every listing answers with, tool or route, its `note` on an empty page.
-- `rateLimit` is an in-memory token bucket; `blockMs` blocks an abusive key outright across every bucket naming it. `cost` spends more than one token on a call, which is how `mcpResponse` charges a batch for each call it carries. `clientIp` reads `x-real-ip` first, then the leftmost `x-forwarded-for`. `MCP_RATE_LIMIT` is the MCP servers' budget.
+- `rateLimit` is an in-memory token bucket; `blockMs` blocks an abusive key outright across every bucket naming it. `cost` spends more than one token on a call, which is how `mcpResponse` charges a batch for each call it carries. `clientIp` reads `x-real-ip` first, then the leftmost `x-forwarded-for`; `clientKey` and `limitClient` key a caller by `clientNetwork`, its IPv4 address or its IPv6 /64, since one host can rotate through a whole /64. `MCP_RATE_LIMIT` is the MCP servers' budget.
 
 ## React
 
@@ -841,7 +841,7 @@ const tools = rolaLoginTools({
 ```
 
 - A challenge is spent by one conditional delete whatever the outcome, so one signature cannot pass twice; making one purges the expired. Only an account proof signs in. Verification pins HS256.
-- `rolaLoginTools` gives `get_challenge` (the exact message to sign, naming the dApp definition address and the origin `rolaOriginCheck` looks for) and `login`, whose refusal says to fetch a new challenge. `notes.challenge`, `notes.sign` and `notes.address` add a surface's own lines.
+- `rolaLoginTools` gives `get_challenge` (the exact message to sign, naming the dApp definition address and the origin `rolaOriginCheck` looks for) and `login`, whose refusal says to fetch a new challenge. `notes.challenge`, `notes.sign` and `notes.address` add a surface's own lines. `get_challenge` spends the caller's `challengeLimit`, `CHALLENGE_LIMIT` (10, then one every 30 s) unless given, on top of the endpoint's own budget.
 
 `wiki-formant/rola-client` is the browser's half: `loadRadixWallet` imports `@radixdlt/radix-dapp-toolkit` (an optional peer) on first use, hands it the `challenge`, asks for `accounts` (`'one'`, the default, or `'some'`) with a proof, and calls `onProof(signedChallenge, response)` with a fresh answer's first account, never on the replay of a cached wallet; what `onProof` throws goes to `onError`, so the wallet's request still settles. It returns the toolkit for the site to mirror `walletData$` and send transactions.
 

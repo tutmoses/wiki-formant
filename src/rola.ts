@@ -19,6 +19,7 @@ import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
 import { Rola } from '@radixdlt/rola';
 import { McpToolError, type McpTool } from './mcp.js';
 import { HttpError, SIGN_IN_UNAVAILABLE } from './http.js';
+import { limitClient, retryMessage, type RateLimitOptions } from './rate-limit.js';
 
 export interface SignedChallenge {
   challenge: string;
@@ -168,6 +169,12 @@ export interface RolaLoginToolsOptions {
   login: (signed: SignedChallenge) => Promise<{ token: string; expiresAt: Date | string } & Record<string, unknown>>;
   /** Default 300, as `createRola`'s. */
   challengeTtlSec?: number;
+  /**
+   * Challenges one caller may mint, `CHALLENGE_LIMIT` unless given. Each is a
+   * row and leads to a verification, so the tool spends this budget, not the
+   * looser per-call budget the whole MCP endpoint has.
+   */
+  challengeLimit?: RateLimitOptions;
   tokenTtlSec: number;
   /** The calls the token is sent on, as in "create_page / edit_page". Default "tool". */
   writeTools?: string;
@@ -180,6 +187,9 @@ export interface RolaLoginToolsOptions {
     address?: string;
   };
 }
+
+/** A burst of 10 challenges, then one every 30 seconds, per caller. */
+export const CHALLENGE_LIMIT: RateLimitOptions = { capacity: 10, refillPerSec: 1 / 30 };
 
 /** "12h", or "7-day" for whole days past one. */
 const span = (sec: number) => (sec % 86_400 === 0 && sec > 86_400 ? `${sec / 86_400}-day` : `${Math.round(sec / 3600)}h`);
@@ -203,7 +213,11 @@ export function rolaLoginTools(o: RolaLoginToolsOptions): Array<McpTool & Requir
         (o.notes?.challenge ? `${o.notes.challenge} ` : '') +
         'You always sign with your OWN key — nothing here custodies anything. Takes no parameters.',
       inputSchema: { type: 'object', properties: {} },
-      handler: async () => {
+      handler: async (_, ctx) => {
+        if (ctx.request) {
+          const verdict = limitClient('challenge', ctx.request.headers, o.challengeLimit ?? CHALLENGE_LIMIT);
+          if (!verdict.ok) throw new HttpError(429, retryMessage(verdict.retryAfterSec));
+        }
         const { challenge, expiresAt } = await o.generateChallenge();
         return {
           challenge,
