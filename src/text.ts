@@ -29,14 +29,18 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+/** Tags that sit inside a run of text: removing one must not split a word from what touches it. */
+const INLINE_TAGS = /<\/?(?:a|abbr|b|cite|code|em|i|mark|q|s|small|span|strong|sub|sup|u)\b[^>]*>/gi;
+
 /**
- * HTML as one plain line: tags become spaces, entities are decoded, and the
- * space a tag left before punctuation is closed up again, or prose that wrapped
- * a link around the word before a comma reads "the Radix network ." Unlike
- * `stripHtml`, links keep no href: this is for a description, not evidence.
+ * HTML as one plain line: inline tags go, block tags become spaces, entities
+ * are decoded, and a space left before punctuation is closed up again. An
+ * inline tag turned into a space reads "Dan Hughes ’ ledger" for
+ * `<a>Dan Hughes</a>’ ledger`. Unlike `stripHtml`, links keep no href: this is
+ * for a description, not evidence.
  */
 export function plainText(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, ' '))
+  return decodeEntities(html.replace(INLINE_TAGS, '').replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .replace(/\s+([,.;:!?%)\]])/g, '$1')
     .replace(/([(\[])\s+/g, '$1')

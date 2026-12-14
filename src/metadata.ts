@@ -320,8 +320,10 @@ const DESCRIPTION_LIMIT = 160;
 /**
  * A meta description from any prose: HTML, markdown or plain. Tags, entities,
  * link targets and bare URLs go; what is left is fitted to `limit` as whole
- * sentences where they fill at least half of it, else cut at a word and marked
- * with an ellipsis. Never longer than `limit`.
+ * sentences where they fill two thirds of it, else cut at a word and marked
+ * with an ellipsis. Never longer than `limit`. A first sentence of 90
+ * characters ending there reads as a thin result, and Bing reports any
+ * description under 100 as too short.
  *
  * Pass a page's own excerpt where it has one and its
  * opening (`openingText`) where it does not: `describe(excerpt || openingText(blocks))`.
@@ -337,7 +339,7 @@ export function describe(text: string | null | undefined, limit = DESCRIPTION_LI
     .trim();
   if (t.length <= limit) return t;
   const sentences = t.slice(0, limit + 1).match(/^.*[.!?](?=\s)/)?.[0];
-  if (sentences && sentences.length >= limit / 2) return sentences;
+  if (sentences && sentences.length >= (limit * 2) / 3) return sentences;
   const cut = t.lastIndexOf(' ', limit - 1);
   return `${t.slice(0, cut > 0 ? cut : limit - 1).replace(/[\s,;:–—-]+$/, '')}…`;
 }
