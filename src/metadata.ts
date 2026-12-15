@@ -314,6 +314,30 @@ export function fittingTitle(
   return usable.find(v => v.length + suffix.length <= limit) ?? usable[usable.length - 1]!;
 }
 
+/** Rendered length under which a document title names where the page sits. */
+const TITLE_FLOOR = 30;
+
+/**
+ * A title too short to say what the page is, with `context` after it: the
+ * section, the shelf, whatever a reader would need to place "RSwap" or
+ * "Pricing". Bing reports titles under about 20 characters as too short, and
+ * a wiki's hubs and one-word project names render at 15 to 20 with the site's
+ * suffix. A title that already reaches `floor`, or already names its context,
+ * is returned as it is.
+ *
+ * `suffix` is the template's, counted but not returned, as in `fittingTitle`.
+ */
+export function placedTitle(
+  title: string,
+  context: string | null | undefined,
+  opts: { suffix?: string; floor?: number } = {},
+): string {
+  const { suffix = '', floor = TITLE_FLOOR } = opts;
+  const where = context?.trim();
+  if (!where || title.length + suffix.length >= floor || title.toLowerCase().includes(where.toLowerCase())) return title;
+  return `${title} – ${where}`;
+}
+
 /** Characters a search result shows of a meta description before it cuts. */
 const DESCRIPTION_LIMIT = 160;
 
