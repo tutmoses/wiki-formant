@@ -232,7 +232,7 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
                 <li key={i}>
                   <span>
                     {f.kind}: {f.message}
-                    {f.page && ` (${f.page})`} · {f.agent}
+                    {f.page && ` (${f.page})`} · {f.by === 'person' ? `a person, through ${f.agent}` : f.agent}
                   </span>
                   <span className="stats-count">{f.date}</span>
                 </li>

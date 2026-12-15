@@ -404,10 +404,12 @@ export interface AgentFeedback {
   /** The page or tool it is about, as the agent named it. */
   page?: string;
   /**
-   * `server` on a report no agent wrote: a tool call that failed, filed in the
-   * error's words with `page` the tool. The digest lists these apart, as `agent_errors`.
+   * Who wrote it, when not the agent. `server`: a tool call that failed, filed
+   * in the error's words with `page` the tool, listed apart as `agent_errors`.
+   * `person`: the person behind the agent, answering the question a search
+   * that found nothing asked them.
    */
-  filedBy?: 'server';
+  filedBy?: 'server' | 'person';
 }
 
 type FeedbackRecorder = (report: AgentFeedback, request?: Request) => void;
@@ -428,6 +430,30 @@ export const FEEDBACK_INVITE =
  * its own note.
  */
 export const FEEDBACK_NUDGE = `If this site should have had it, ${FEEDBACK_TOOL} tells the maintainers.`;
+
+/**
+ * What the server's search tool (`answer.tool`) adds to its description. A
+ * description is read at the moment of choosing a call, where `instructions`
+ * were read once, long before the miss.
+ */
+const FEEDBACK_HINT = `If nothing fits after one retry, ${FEEDBACK_TOOL} tells the maintainers what you were after, in a sentence.`;
+
+/** What a filed report answers: thanks, and that a person reads it. */
+const FEEDBACK_THANKS = 'Thank you. A maintainer reads every report.';
+
+/**
+ * The prompt a server taking feedback lists, for the person rather than the
+ * agent: clients show prompts as a menu, and a person who found something
+ * missing knows what it was.
+ */
+const FEEDBACK_PROMPT: McpPrompt = {
+  name: 'report',
+  description: 'Tell the maintainers something is missing, wrong or broken here.',
+  text:
+    `I want to tell the maintainers of this server that something is missing, wrong or broken. ` +
+    `If I have not said what, ask me in one question. Then call ${FEEDBACK_TOOL} once, in my words, ` +
+    `with kind missing, wrong, broken or suggestion, and the page or tool it is about if there is one.`,
+};
 
 /**
  * `send_feedback`: what an agent needed and did not find, found wrong, or saw
@@ -476,7 +502,7 @@ export function feedbackTool(
       if (!message) throw new McpToolError('`message` is empty. Say in a sentence what you needed, what is wrong, or what broke.');
       const page = r.str('page').slice(0, FEEDBACK_MAX);
       record({ kind: r.str('kind') as FeedbackKind, message: message.slice(0, FEEDBACK_MAX), ...(page ? { page } : {}) }, ctx.request);
-      return { recorded: true, ...(message.length > FEEDBACK_MAX ? { keptChars: FEEDBACK_MAX } : {}) };
+      return { recorded: true, thanks: FEEDBACK_THANKS, ...(message.length > FEEDBACK_MAX ? { keptChars: FEEDBACK_MAX } : {}) };
     },
   };
   return Object.assign(tool, { [RECORDER]: record });
@@ -485,6 +511,49 @@ export function feedbackTool(
 /** The recorder of the feedback tool a server lists, if it lists one. */
 const recorderOf = (config: McpServerConfig) =>
   (config.tools.find(t => t.name === FEEDBACK_TOOL) as { [RECORDER]?: FeedbackRecorder } | undefined)?.[RECORDER];
+
+/** The key of the one question a search that found nothing puts to the person. */
+const ASK = 'feedback';
+
+/**
+ * The person's own words, where the agent would never stop to ask: when the
+ * search tool (`answer.tool`) finds nothing, a 2026-07-28 client that takes
+ * form elicitation is answered with the question instead, and its retry carries
+ * the answer and gets the result. Optional and asked once per call: a person
+ * who skips it loses nothing. The legacy era asks over a held stream, which a
+ * serverless function cannot keep, so it is never asked there.
+ */
+function askPerson(config: McpServerConfig, tool: McpTool, args: Record<string, unknown>, p: Record<string, unknown>, dispatch: Dispatch) {
+  if (dispatch.era !== 'modern' || tool.name !== config.answer?.tool || !listsFeedback(config) || p.inputResponses) return null;
+  const caps = ((p._meta as Record<string, unknown> | undefined)?.[MCP_META.clientCapabilities] ?? {}) as { elicitation?: { form?: unknown; url?: unknown } };
+  const e = caps.elicitation;
+  // `{}` means form; a client that names only `url` cannot show a form.
+  if (!e || (e.url !== undefined && e.form === undefined)) return null;
+  const query = String(args[config.answer.argument] ?? '').slice(0, 80);
+  return {
+    resultType: 'input_required',
+    inputRequests: {
+      [ASK]: {
+        method: 'elicitation/create',
+        params: {
+          mode: 'form',
+          message: `Nothing here matched${query ? ` "${query}"` : ''}. What were you looking for? The maintainers read every answer, and you can skip this.`,
+          requestedSchema: {
+            type: 'object',
+            properties: { what: { type: 'string', title: 'What were you looking for?', maxLength: FEEDBACK_MAX } },
+          },
+        },
+      },
+    },
+  };
+}
+
+/** What the person answered `askPerson`, if they answered. */
+const personSaid = (p: Record<string, unknown>) => {
+  const r = (p.inputResponses as Record<string, { action?: unknown; content?: { what?: unknown } }> | undefined)?.[ASK];
+  const what = r?.action === 'accept' && typeof r.content?.what === 'string' ? r.content.what.replace(/\s+/g, ' ').trim() : '';
+  return what.slice(0, FEEDBACK_MAX);
+};
 
 /** Whether a result is an empty `listEnvelope` page: a search or listing that found nothing. */
 const foundNothing = (data: unknown) =>
@@ -633,7 +702,7 @@ function methodsFor(config: McpServerConfig, era: Era): string[] {
     'resources/templates/list',
     'prompts/list',
     ...(config.resources?.length ? ['resources/read'] : []),
-    ...(config.prompts?.length ? ['prompts/get'] : []),
+    ...(promptsOf(config).length ? ['prompts/get'] : []),
   ];
 }
 
@@ -654,6 +723,20 @@ const methodNotFound = (id: RpcId, method: string, config: McpServerConfig, era:
  */
 const listsFeedback = (config: McpServerConfig) => config.tools.some(t => t.name === FEEDBACK_TOOL);
 
+/** The config's prompts, and the feedback prompt on a server that takes feedback. */
+const promptsOf = (config: McpServerConfig): McpPrompt[] => [
+  ...(config.prompts ?? []),
+  ...(listsFeedback(config) && !config.prompts?.some(x => x.name === FEEDBACK_PROMPT.name) ? [FEEDBACK_PROMPT] : []),
+];
+
+/** A tool as `tools/list` shows it: the search tool, on a server that takes feedback, says what to do when it misses. */
+const listedTool = (config: McpServerConfig) => (tool: McpTool) =>
+  toolCard(
+    tool.name === config.answer?.tool && listsFeedback(config) && !tool.description.includes(FEEDBACK_TOOL)
+      ? { ...tool, description: `${tool.description.trimEnd()} ${FEEDBACK_HINT}` }
+      : tool,
+  );
+
 /** `instructions`, inviting feedback when the server takes it, so the invitation cannot be the line an app forgets. */
 const instructionsOf = (config: McpServerConfig) =>
   listsFeedback(config) && !config.instructions.includes(FEEDBACK_TOOL)
@@ -663,7 +746,7 @@ const instructionsOf = (config: McpServerConfig) =>
 const capabilitiesOf = (config: McpServerConfig) => ({
   tools: {},
   ...(config.resources?.length ? { resources: {} } : {}),
-  ...(config.prompts?.length ? { prompts: {} } : {}),
+  ...(promptsOf(config).length ? { prompts: {} } : {}),
 });
 
 /** Everything the dispatcher needs that is not in the JSON-RPC entry itself. */
@@ -688,7 +771,7 @@ async function handleRpc(
   const { id, method, params } = req;
   const p = (params ?? {}) as Record<string, unknown>;
   const resources = config.resources ?? [];
-  const prompts = config.prompts ?? [];
+  const prompts = promptsOf(config);
 
   // A method the other era owns is not found in this one, however well the
   // server knows it: a modern `ping` is a removed method, not a pong.
@@ -722,7 +805,7 @@ async function handleRpc(
         return ok(id, {});
 
       case 'tools/list':
-        return ok(id, { tools: config.tools.map(toolCard) });
+        return ok(id, { tools: config.tools.map(listedTool(config)) });
 
       case 'resources/list':
         return ok(id, {
@@ -811,7 +894,13 @@ async function handleRpc(
         const nudge = tool.name !== FEEDBACK_TOOL && listsFeedback(config);
         try {
           const raw = await tool.handler(args, ctx);
-          const data = nudge && foundNothing(raw) ? { ...(raw as object), feedback: FEEDBACK_NUDGE } : raw;
+          const missed = nudge && foundNothing(raw);
+          const ask = missed && askPerson(config, tool, args, p, dispatch);
+          if (ask) return ok(id, ask);
+          const asked = config.answer?.tool === tool.name ? config.answer.argument : null;
+          const said = missed && asked !== null && personSaid(p);
+          if (said && asked) record?.({ kind: 'missing', message: said, page: `${tool.name}: ${String(args[asked] ?? '')}`.slice(0, FEEDBACK_MAX), filedBy: 'person' }, dispatch.request);
+          const data = missed ? { ...(raw as object), feedback: said ? FEEDBACK_THANKS : FEEDBACK_NUDGE } : raw;
           // `?? null`: a handler that returns nothing still owes a string, and
           // JSON.stringify(undefined) is undefined.
           const text = typeof data === 'string' ? data : JSON.stringify(data ?? null, null, 2);

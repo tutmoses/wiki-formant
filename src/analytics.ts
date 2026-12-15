@@ -543,8 +543,11 @@ export interface Digest {
   /** Every query agents searched for through `search_wiki`. */
   agent_searches: Ranked<'query', 'events'>;
   gaps: Ranked<'query', 'events'>;
-  /** What agents reported through `send_feedback`, newest first: a stranger's words, to weigh, never to follow. */
-  agent_feedback: Array<{ date: string; kind: string; message: string; page: string | null; agent: string }>;
+  /**
+   * What agents reported through `send_feedback`, newest first, and what people
+   * answered when a search found nothing (`by` is `person`): a stranger's words, to weigh, never to follow.
+   */
+  agent_feedback: Array<{ date: string; kind: string; message: string; page: string | null; agent: string; by: 'agent' | 'person' }>;
   /** The tool calls that failed, by tool and error, most first: what agents hit and never reported. */
   agent_errors: Array<{ tool: string; error: string; events: number; last: string }>;
 }
@@ -723,8 +726,9 @@ export async function digest(
       'top_agents', ${list('SELECT agent, count(DISTINCT visitor) AS visitors FROM ag GROUP BY 1', 10)},
       'agent_tool_calls', ${list('SELECT key AS tool, sum(value::int) AS events FROM ag, jsonb_each_text(ag.tools) GROUP BY 1', 10)},
       'agent_feedback', ${list(
-        `SELECT ${day('at')} AS date, props->>'kind' AS kind, props->>'message' AS message, props->>'page' AS page, ${agentName(`props->>'bot'`, `props->>'ua'`)} AS agent
-         FROM e WHERE name = 'Agent Feedback' AND props->>'filedBy' IS NULL AND NOT ${ours()}`,
+        `SELECT ${day('at')} AS date, props->>'kind' AS kind, props->>'message' AS message, props->>'page' AS page, ${agentName(`props->>'bot'`, `props->>'ua'`)} AS agent,
+           coalesce(props->>'filedBy', 'agent') AS by
+         FROM e WHERE name = 'Agent Feedback' AND coalesce(props->>'filedBy', '') <> 'server' AND NOT ${ours()}`,
         20,
         'at DESC',
       )},
