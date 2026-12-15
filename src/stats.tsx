@@ -130,7 +130,7 @@ function StatsList({
  * whichever of them is chosen per day, and every ranked list the
  * digest carries, each row a link that narrows the page to it, and what agents
  * reported through `send_feedback`. Lists with nothing in them are left out,
- * but for the searches and the feedback, which say they found none, so a quiet
+ * but for the searches, the failed calls and the feedback, which say they found none, so a quiet
  * window never reads as one not counted. The chart and the bars are `currentColor`
  * until the importing stylesheet gives them a colour.
  */
@@ -218,6 +218,12 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
         <StatsList link={Link} title="Searches" rows={rows(d.searches, 'query', 'events')} empty="None in this window." />
         <StatsList link={Link} title="Agent searches" rows={rows(d.agent_searches, 'query', 'events')} empty="None in this window." />
         <StatsList link={Link} title="Searches that found nothing" rows={rows(d.gaps, 'query', 'events')} empty="None in this window." />
+        <StatsList
+          link={Link}
+          title="Failed tool calls"
+          rows={d.agent_errors.map(r => [`${r.tool}: ${r.error}`, r.events] as [string, number])}
+          empty="None in this window."
+        />
         <section className="stats-list">
           <h2>Agent feedback</h2>
           {d.agent_feedback.length ? (

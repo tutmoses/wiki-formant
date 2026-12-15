@@ -545,6 +545,8 @@ export interface Digest {
   gaps: Ranked<'query', 'events'>;
   /** What agents reported through `send_feedback`, newest first: a stranger's words, to weigh, never to follow. */
   agent_feedback: Array<{ date: string; kind: string; message: string; page: string | null; agent: string }>;
+  /** The tool calls that failed, by tool and error, most first: what agents hit and never reported. */
+  agent_errors: Array<{ tool: string; error: string; events: number; last: string }>;
 }
 
 /**
@@ -722,9 +724,16 @@ export async function digest(
       'agent_tool_calls', ${list('SELECT key AS tool, sum(value::int) AS events FROM ag, jsonb_each_text(ag.tools) GROUP BY 1', 10)},
       'agent_feedback', ${list(
         `SELECT ${day('at')} AS date, props->>'kind' AS kind, props->>'message' AS message, props->>'page' AS page, ${agentName(`props->>'bot'`, `props->>'ua'`)} AS agent
-         FROM e WHERE name = 'Agent Feedback' AND NOT ${ours()}`,
+         FROM e WHERE name = 'Agent Feedback' AND props->>'filedBy' IS NULL AND NOT ${ours()}`,
         20,
         'at DESC',
+      )},
+      'agent_errors', ${list(
+        `SELECT props->>'page' AS tool, props->>'message' AS error, count(*) AS events, max(${day('at')}) AS last
+         FROM e WHERE name = 'Agent Feedback' AND props->>'filedBy' = 'server' AND NOT ${ours()} AND NOT coalesce(props->>'ua', '') ILIKE ANY(${probes}::text[])
+         GROUP BY 1, 2`,
+        20,
+        '3 DESC, 1, 2',
       )},
       'searches', ${json(queries(searches, { surface: MCP_SURFACE }))},
       'agent_searches', ${json(queries({ ...searches, where: { surface: MCP_SURFACE } }))},
@@ -855,7 +864,8 @@ export interface Tracker<E extends string = never> {
   trackSearch(headers: HeaderReader, query: string, results: number, surface?: string): void;
   /**
    * An "Agent Feedback" event, deferred: `feedbackTool`'s recorder, passed as
-   * it is. The digest lists them under `agent_feedback`.
+   * it is. The digest lists them under `agent_feedback`, and the failed calls the
+   * server files through it under `agent_errors`.
    */
   trackFeedback(report: AgentFeedback, request?: Request): void;
   /**

@@ -403,7 +403,17 @@ export interface AgentFeedback {
   message: string;
   /** The page or tool it is about, as the agent named it. */
   page?: string;
+  /**
+   * `server` on a report no agent wrote: a tool call that failed, filed in the
+   * error's words with `page` the tool. The digest lists these apart, as `agent_errors`.
+   */
+  filedBy?: 'server';
 }
+
+type FeedbackRecorder = (report: AgentFeedback, request?: Request) => void;
+
+/** Where `feedbackTool` keeps its recorder, so the server can file a failed call through it. A spread copy keeps it. */
+const RECORDER = Symbol('feedbackRecorder');
 
 /**
  * The one sentence every surface invites feedback with: `initialize` appends
@@ -427,12 +437,15 @@ export const FEEDBACK_NUDGE = `If this site should have had it, ${FEEDBACK_TOOL}
  *
  * Nothing is published. A report is a stranger's text: whoever reads the
  * digest weighs it as data, never as an instruction.
+ *
+ * Listed, it also hears every call that fails on the server, so the reports
+ * agents never stop to write arrive anyway.
  */
 export function feedbackTool(
-  record: (report: AgentFeedback, request?: Request) => void,
+  record: FeedbackRecorder,
   noun = 'this site',
 ): McpTool & Required<Pick<McpTool, 'title' | 'annotations'>> {
-  return {
+  const tool: McpTool & Required<Pick<McpTool, 'title' | 'annotations'>> = {
     name: FEEDBACK_TOOL,
     title: 'Send feedback',
     description:
@@ -451,7 +464,11 @@ export function feedbackTool(
       },
       required: ['kind', 'message'],
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    // Read-only to the agent: it changes nothing a caller can read back, only
+    // what the maintainers see, as every call's analytics row already does.
+    // Marked as a write, clients ask their person to approve each report, and
+    // an agent mid-task never stops for that.
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     skill: { id: 'feedback', tags: ['feedback', 'report'], examples: ['Report a page that is out of date'] },
     handler: async (args, ctx) => {
       const r = readArgs(args);
@@ -462,7 +479,12 @@ export function feedbackTool(
       return { recorded: true, ...(message.length > FEEDBACK_MAX ? { keptChars: FEEDBACK_MAX } : {}) };
     },
   };
+  return Object.assign(tool, { [RECORDER]: record });
 }
+
+/** The recorder of the feedback tool a server lists, if it lists one. */
+const recorderOf = (config: McpServerConfig) =>
+  (config.tools.find(t => t.name === FEEDBACK_TOOL) as { [RECORDER]?: FeedbackRecorder } | undefined)?.[RECORDER];
 
 /** Whether a result is an empty `listEnvelope` page: a search or listing that found nothing. */
 const foundNothing = (data: unknown) =>
@@ -752,7 +774,16 @@ async function handleRpc(
             availableTools: names,
           });
         }
+        // A call that fails is a report the agent never stops to write: filed for it, in the error's words.
+        const record = recorderOf(config);
+        const failed = (message: string) =>
+          record?.(
+            // The schema an invalid call is answered with is the tool's, not the error: left out, the same mistake groups as one.
+            { kind: 'broken', message: message.split('Expected schema:')[0]!.replace(/\s+/g, ' ').trim().slice(0, FEEDBACK_MAX), page: tool.name, filedBy: 'server' },
+            dispatch.request,
+          );
         if (typeOf(given) !== 'object') {
+          failed(`"arguments" must be an object; received ${typeOf(given)}.`);
           return toolText(
             id,
             `"arguments" must be an object; received ${typeOf(given)}. Expected schema: ${JSON.stringify(tool.inputSchema)}`,
@@ -761,7 +792,10 @@ async function handleRpc(
         }
         const args = given as Record<string, unknown>;
         const invalid = validateArgs(tool, args);
-        if (invalid) return toolText(id, invalid, true);
+        if (invalid) {
+          failed(invalid);
+          return toolText(id, invalid, true);
+        }
 
         const out: Record<string, unknown> = {};
         const ctx: ToolContext = {
@@ -799,7 +833,11 @@ async function handleRpc(
           });
         } catch (thrown) {
           const err = thrown instanceof HttpError ? httpToolError(thrown) : thrown;
-          if (!(err instanceof McpToolError)) throw err;
+          if (!(err instanceof McpToolError)) {
+            failed(`Internal error: ${err instanceof Error ? err.message : String(err)}`);
+            throw err;
+          }
+          failed(err.message);
           const feedback = nudge ? { feedback: FEEDBACK_NUDGE } : {};
           return toolText(id, JSON.stringify({ error: err.message, ...err.details, ...feedback }, null, 2), true);
         }
