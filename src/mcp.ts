@@ -181,6 +181,13 @@ export interface McpTool {
   annotations?: ToolAnnotations;
   /** Surfaced as an A2A skill on the agent card. Not sent over MCP. */
   skill?: { id: string; tags: string[]; examples?: string[] };
+  /**
+   * Whether a result found nothing, for a tool whose answer is not a
+   * `listEnvelope` page (which is read as a miss without it). A miss carries
+   * the feedback pointer, so the tool's own note leaves it out; on the search
+   * tool `answer` names, it asks the person what they were looking for.
+   */
+  missed?: (result: unknown) => boolean;
   handler: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 }
 
@@ -894,13 +901,13 @@ async function handleRpc(
         const nudge = tool.name !== FEEDBACK_TOOL && listsFeedback(config);
         try {
           const raw = await tool.handler(args, ctx);
-          const missed = nudge && foundNothing(raw);
+          const missed = nudge && (tool.missed ?? foundNothing)(raw);
           const ask = missed && askPerson(config, tool, args, p, dispatch);
           if (ask) return ok(id, ask);
           const asked = config.answer?.tool === tool.name ? config.answer.argument : null;
           const said = missed && asked !== null && personSaid(p);
           if (said && asked) record?.({ kind: 'missing', message: said, page: `${tool.name}: ${String(args[asked] ?? '')}`.slice(0, FEEDBACK_MAX), filedBy: 'person' }, dispatch.request);
-          const data = missed ? { ...(raw as object), feedback: said ? FEEDBACK_THANKS : FEEDBACK_NUDGE } : raw;
+          const data = missed && raw && typeof raw === 'object' ? { ...(raw as object), feedback: said ? FEEDBACK_THANKS : FEEDBACK_NUDGE } : raw;
           // `?? null`: a handler that returns nothing still owes a string, and
           // JSON.stringify(undefined) is undefined.
           const text = typeof data === 'string' ? data : JSON.stringify(data ?? null, null, 2);
