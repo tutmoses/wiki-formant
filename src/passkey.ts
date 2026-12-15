@@ -180,9 +180,11 @@ export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE }: Pass
               userName: rpName,
               attestationType: 'none',
               // Discoverable, so signing in later asks for nothing: the device offers it.
-              authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+              // UV required: this gate guards an admin surface, so a passkey on an
+              // unlocked device must still take a biometric/PIN before it counts.
+              authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
             })
-          : await generateAuthenticationOptions({ rpID, userVerification: 'preferred' });
+          : await generateAuthenticationOptions({ rpID, userVerification: 'required' });
         await issue(sql, ceremony, CHALLENGE_MS, options.challenge);
         return Response.json(options);
       }
@@ -193,7 +195,7 @@ export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE }: Pass
           expectedChallenge,
           expectedOrigin: origin,
           expectedRPID: rpID,
-          requireUserVerification: false,
+          requireUserVerification: true,
         }).catch(() => null);
         if (storeDown) return refuse(503, SIGN_IN_UNAVAILABLE);
         if (!result?.verified) return refuse(400, 'That passkey could not be saved.');
@@ -221,7 +223,7 @@ export function createPasskeyGate({ sql, rpName, cookie = PASSKEY_COOKIE }: Pass
         expectedOrigin: origin,
         expectedRPID: rpID,
         credential: { ...passkey, publicKey: new Uint8Array(Buffer.from(passkey.publicKey, 'base64url')) },
-        requireUserVerification: false,
+        requireUserVerification: true,
       }).catch(() => null);
       if (storeDown) return refuse(503, SIGN_IN_UNAVAILABLE);
       if (!result?.verified) return refuse(403, 'Sign-in failed.');

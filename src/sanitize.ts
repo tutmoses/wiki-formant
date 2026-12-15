@@ -172,6 +172,22 @@ export function createHtmlSanitizer(options: HtmlSanitizerOptions = {}): (html: 
     parser: { lowerCaseTags: false, lowerCaseAttributeNames: false },
     // Drop the contents of a disallowed <script> or <style>, not just the tags.
     nonTextTags: ['script', 'style', 'textarea', 'option', 'noscript'],
+    transformTags: {
+      // A link opening a new browsing context gets rel="noopener noreferrer",
+      // so the opened page can't reach back through `window.opener` or carry a
+      // referrer. Modern browsers imply noopener for target=_blank, but storing
+      // it makes the guarantee explicit and covers older engines. `rel` is in
+      // the `a` attribute allowlist, so the value set here survives.
+      a: (tagName, attribs) => {
+        if (attribs.target && attribs.target !== '_self') {
+          const rel = new Set((attribs.rel ?? '').split(/\s+/).filter(Boolean));
+          rel.add('noopener');
+          rel.add('noreferrer');
+          attribs.rel = [...rel].join(' ');
+        }
+        return { tagName, attribs };
+      },
+    },
   };
 
   return (html: string): string => (!html || !html.includes('<') ? html : asYouTubeNodes(sanitizeHtml(html, config)));
