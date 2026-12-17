@@ -407,8 +407,8 @@ const sendBeacon = (body: object) => navigator.webdriver || navigator.sendBeacon
  *
  * Each view is then marked engaged, `{ path, engaged: true }`, once its reader
  * has had the page in a visible tab for `ENGAGED_MS`, or touches, clicks, types
- * or wheels on it first. A crawler that runs scripts renders a page and leaves
- * within seconds and gives it no input, so engaged views are the people's.
+ * or wheels on it first. Most crawlers that run scripts render a page, leave
+ * within seconds and give it no input, so engaged views are mostly people's.
  *
  * Its time on page, `{ path, seconds }`, is the whole seconds the page has been
  * in a visible tab, sent each time the tab is hidden (closing it hides it) and

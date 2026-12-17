@@ -373,9 +373,10 @@ export const count = (n: number) => n.toLocaleString('en');
 
 /**
  * A referrer that sent this many visitors in the window, not one of whom read a
- * second page or engaged with the first, is a crawler naming a site it never
- * came from, and its visits are left out: aocr.org sent radix.wiki 319 one-page
- * visitors in a month while Google's bounced four in five.
+ * second page, or engaged with the first and reported their time on it, is a
+ * crawler naming a site it never came from, and its visits are left out.
+ * Engagement alone clears no one: aocr.org held 179 of acuiq.com's pages open
+ * for it in ten hours, and not one tab was ever hidden, which is what sends a time.
  */
 const BOT_VISITORS = 20;
 
@@ -472,8 +473,9 @@ export interface Digest {
   visitors: number;
   /**
    * Visitors who engaged with a page they viewed: had it in a visible tab for
-   * fifteen seconds, or gave it input (`startBeacon`). A crawler that runs
-   * scripts renders a page and goes, so these are people. `ViewDay` keeps no
+   * fifteen seconds, or gave it input (`startBeacon`). Most crawlers that run
+   * scripts render a page and go, and `BOT_VISITORS` drops one that stays
+   * under a referrer's name, so these are people. `ViewDay` keeps no
    * engagement, so an archived day adds nothing, and the window before is
    * compared only where engagement was counted from its first day.
    */
@@ -635,8 +637,8 @@ export async function digest(
     ), numbered${s} AS (
       SELECT *, sum(starts) OVER (PARTITION BY visitor ORDER BY at, id) AS visit FROM marked${s}
     ), bots${s} AS (
-      SELECT source FROM (SELECT visitor, ${VISIT_SOURCE} AS source, count(*) AS views, bool_or(engaged) AS engaged FROM numbered${s} GROUP BY visitor, visit) f
-      WHERE source IS NOT NULL GROUP BY 1 HAVING count(DISTINCT visitor) >= ${BOT_VISITORS} AND max(views) = 1 AND NOT bool_or(engaged)
+      SELECT source FROM (SELECT visitor, ${VISIT_SOURCE} AS source, count(*) AS views, bool_or(engaged AND seconds IS NOT NULL) AS stayed FROM numbered${s} GROUP BY visitor, visit) f
+      WHERE source IS NOT NULL GROUP BY 1 HAVING count(DISTINCT visitor) >= ${BOT_VISITORS} AND max(views) = 1 AND NOT bool_or(stayed)
     ), ag${s} AS (
       SELECT visitor, day, hits, entry, tools, ${agentName('bot', 'ua')} AS agent FROM "AgentDay"
       WHERE "siteId" = $1 AND ${days} AND NOT ${ours('ua')}${agentTests.map(t => ` AND ${t}`).join('')}
