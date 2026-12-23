@@ -119,7 +119,9 @@ const SEARCH_ENGINES: readonly string[] = ['Googlebot', 'Bingbot'];
  * The search-engine groups exist because `*` keeps the machine surface open to
  * an agent the origin has never heard of, which is right for an agent and wrong
  * for Google: a `.md` twin or its JSON is a page it already has in another
- * format.
+ * format. The homepage's twin is the exception: the homepage links it, and a
+ * linked URL that robots.txt closes is indexed without its `noindex` ever being
+ * read, so `/index.md` stays open and drops out by its header.
  */
 export function crawlerRules(opts: {
   allow: string | string[];
@@ -128,7 +130,7 @@ export function crawlerRules(opts: {
   aiAllow?: string | string[];
   /** The origin's MCP endpoint. Defaults to `/api/mcp`. */
   mcpPath?: string;
-  /** What search engines are refused beyond `disallow`. `/*.md$` always is. */
+  /** What search engines are refused beyond `disallow`. `/*.md$` always is, `/index.md` excepted. */
   searchDisallow?: string | string[];
 }): RobotsGroup[] {
   const aiAllow = [...new Set([...[opts.aiAllow ?? []].flat(), opts.mcpPath ?? '/api/mcp', ...AGENT_SURFACE_PATHS])];
@@ -143,7 +145,7 @@ export function crawlerRules(opts: {
     // for indexing policy, not for hiding a documented endpoint.
     { userAgent: '*', allow: [...new Set([...[opts.allow].flat(), ...aiAllow])], disallow },
     ...AI_CRAWLERS.map(({ token: userAgent }) => ({ userAgent, allow: aiAllow, disallow })),
-    ...SEARCH_ENGINES.map(userAgent => ({ userAgent, allow: '/', disallow: searchDisallow })),
+    ...SEARCH_ENGINES.map(userAgent => ({ userAgent, allow: ['/', '/index.md$'], disallow: searchDisallow })),
   ];
 }
 
