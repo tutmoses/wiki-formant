@@ -357,18 +357,40 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
     )).map(r => [r.word, r.n]));
 
   /**
-   * {@link ranked}, and when its first page is empty, the same search with each
-   * misspelled word corrected against the titles' own words (`correctQuery`).
-   * A result found that way carries `corrected`, the query that found it, so a
-   * page can say what it searched for instead.
+   * A query with each word the wiki writes with a hyphen, typed closed, opened:
+   * `offchain` as `off-chain`. `null` when there is none. `search_tsv` keeps the
+   * hyphenated word itself, so only a compound some page uses is offered.
+   */
+  const hyphenated = async (query: string): Promise<string | null> => {
+    const words = query.trim().toLowerCase().split(/\s+/);
+    const splits = words.flatMap(word => /^[\p{L}\p{N}]{5,24}$/u.test(word)
+      ? Array.from({ length: word.length - 3 }, (_, i) => `${word.slice(0, i + 2)}-${word.slice(i + 2)}`)
+      : []);
+    if (!splits.length) return null;
+    const open = new Map((await rows<{ open: string }>(
+      `SELECT open FROM unnest($2::text[]) open
+        WHERE EXISTS (SELECT FROM ${PAGE} p WHERE p."siteId" = $1 AND NOT ${hiddenSql('$3')} AND p.search_tsv @@ to_tsquery('english', open))`,
+      site, splits, hidden,
+    )).map(r => [r.open.replace('-', ''), r.open]));
+    return open.size ? words.map(word => open.get(word) ?? word).join(' ') : null;
+  };
+
+  /**
+   * {@link ranked}, and when its first page is empty, the same search with the
+   * hyphens it left out ({@link hyphenated}), then with each misspelled word
+   * corrected against the titles' own words (`correctQuery`). A result found
+   * either way carries `corrected`, the query that found it, so a page can say
+   * what it searched for instead.
    */
   const search = async (query: string, options: SearchOptions = {}): Promise<Awaited<ReturnType<typeof ranked>> & { corrected?: string }> => {
     const found = await ranked(query, options);
     if (found.total || options.skip) return found;
-    const corrected = correctQuery(query, await titleWords(options.tagPath ?? null));
-    if (!corrected) return found;
-    const again = await ranked(corrected, options);
-    return again.total ? { ...again, corrected } : found;
+    for (const correct of [hyphenated, async (q: string) => correctQuery(q, await titleWords(options.tagPath ?? null))]) {
+      const corrected = await correct(query);
+      const again = corrected ? await ranked(corrected, options) : null;
+      if (corrected && again?.total) return { ...again, corrected };
+    }
+    return found;
   };
 
   /** A revision query's guard: `$1`, its page, is this site's. Another site's page id finds nothing. */

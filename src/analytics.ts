@@ -387,10 +387,14 @@ const VISIT_SOURCE = '(array_agg(source ORDER BY at, id))[1]';
 const sourceName = (source: string) => `CASE WHEN ${source} IN ('t.co', 'x.com', 'twitter.com') THEN 'x' ELSE ${source} END`;
 
 /**
- * User agents of the programs that test and rank MCP servers. They search for
- * the same stock words on every server, so what they ask names no gap.
+ * User agents of the programs that test, list and crawl MCP servers. They search
+ * for the same stock words on every server and call its tools with none of their
+ * arguments, so what they ask names no gap and what they are refused no fault.
  */
-const PROBES = ['measurement', 'probe', 'agent-index', 'registry', 'directory', 'verifier'];
+const PROBES = ['measurement', 'probe', 'agent-index', 'registry', 'directory', 'verif', 'catalog', 'collector', 'crawler', 'kitscout', 'mapper', 'bot/'];
+
+/** The query in the `SearchAction` template (`siteGraphLd`), which a crawler that opens the template as a link searches for. */
+const SEARCH_TEMPLATE = '{search_term_string}';
 
 /**
  * Each filter as a test on one visit in the window suffixed `s`. A page,
@@ -600,21 +604,26 @@ export async function digest(
   /**
    * The queries in one kind of event, most asked first. A typeahead logs each
    * settled keystroke, so one reader typing a question filled acuiq's list with
-   * thirteen of its prefixes. A query is left out when the same visitor's next
-   * one, inside five minutes, extends it: only where the reader stopped
-   * counts. So is a single character. `unless` drops events whose props hold it.
+   * thirteen of its prefixes. A query is left out when the same visitor extends
+   * it inside five minutes: only where the reader stopped counts. Any of their
+   * later queries may be the one, not only the next: fast typing is recorded out
+   * of order, by up to the two seconds allowed here. So is a single character,
+   * and `SEARCH_TEMPLATE`. `unless` drops events whose props hold it.
    */
   const queries = (g: Gap, unless?: Record<string, string>) => {
     const prop = $(g.prop);
+    const event = $(g.event);
     return `(SELECT query, count(*) AS events FROM (
-        SELECT props, visitor, props->>${prop} AS query,
-          lead(props->>${prop}) OVER typed AS next, lead(at) OVER typed - at AS after
-        FROM e WHERE name = ${$(g.event)} AND props->>${prop} IS NOT NULL AND NOT ${ours()} AND NOT coalesce(props->>'ua', '') ILIKE ANY(${probes}::text[])
-        WINDOW typed AS (PARTITION BY visitor ORDER BY at)
+        SELECT props, visitor, at, props->>${prop} AS query
+        FROM e WHERE name = ${event} AND NOT ${ours()} AND NOT coalesce(props->>'ua', '') ILIKE ANY(${probes}::text[])
       ) s
-      WHERE props @> ${$(JSON.stringify(g.where ?? {}))}::jsonb AND char_length(query) > 1
+      WHERE props @> ${$(JSON.stringify(g.where ?? {}))}::jsonb AND char_length(query) > 1 AND strpos(query, ${$(SEARCH_TEMPLATE)}) = 0
         ${unless ? `AND NOT props @> ${$(JSON.stringify(unless))}::jsonb` : ''}
-        AND NOT coalesce(visitor IS NOT NULL AND after <= interval '5 minutes' AND char_length(next) > char_length(query) AND starts_with(next, query), false)
+        AND NOT EXISTS (
+          SELECT FROM e typed WHERE typed.visitor = s.visitor AND typed.name = ${event}
+            AND typed.at BETWEEN s.at - interval '2 seconds' AND s.at + interval '5 minutes'
+            AND char_length(typed.props->>${prop}) > char_length(query) AND starts_with(typed.props->>${prop}, query)
+        )
       GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15)`;
   };
   const searches = { event: SEARCH_GAPS.event, prop: SEARCH_GAPS.prop };

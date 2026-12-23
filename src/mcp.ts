@@ -865,7 +865,9 @@ async function handleRpc(
           });
         }
         // A call that fails is a report the agent never stops to write: filed for it, in the error's words.
+        // One refused for giving no arguments at all is a scanner's, trying what each tool says to `{}`.
         const record = recorderOf(config);
+        const bare = typeOf(given) === 'object' && !Object.keys(given).length;
         const failed = (message: string) =>
           record?.(
             // The schema an invalid call is answered with is the tool's, not the error: left out, the same mistake groups as one.
@@ -883,7 +885,7 @@ async function handleRpc(
         const args = given as Record<string, unknown>;
         const invalid = validateArgs(tool, args);
         if (invalid) {
-          failed(invalid);
+          if (!bare) failed(invalid);
           return toolText(id, invalid, true);
         }
 
@@ -933,7 +935,8 @@ async function handleRpc(
             failed(`Internal error: ${err instanceof Error ? err.message : String(err)}`);
             throw err;
           }
-          failed(err.message);
+          // An `HttpError` is the server's own trouble, whatever the call gave it.
+          if (!bare || thrown instanceof HttpError) failed(err.message);
           const feedback = nudge ? { feedback: FEEDBACK_NUDGE } : {};
           return toolText(id, JSON.stringify({ error: err.message, ...err.details, ...feedback }, null, 2), true);
         }

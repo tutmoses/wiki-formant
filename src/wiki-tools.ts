@@ -234,7 +234,7 @@ export function wikiReadTools<B extends DiffBlock>(o: WikiToolsOptions<B>): Wiki
       description:
         `Keyword search across ${noun}: the first call when you know what you are looking for but not where it lives. ` +
         'Matches titles and body prose, ranked in four tiers: titles starting with the term, titles containing it, literal body hits, then English full-text hits by relevance, which stem words and drop stopwords. ' +
-        'Not semantic: one distinctive word beats a sentence. A query that finds nothing is retried with its misspelled words corrected, and `corrected` then names what was searched. ' +
+        'Not semantic: one distinctive word beats a sentence. A query that finds nothing is retried with its missing hyphens and misspelled words corrected, and `corrected` then names what was searched. ' +
         'Each row carries a `path`, its size in `chars` and a snippet windowed on the match. Feed the paths to get_pages in one call rather than looping get_page. ' +
         'Narrow with tagPath when a term is common. Defaults: page 1, pageSize 20 (max 50); keep paging while `hasMore` is true.',
       inputSchema: {
