@@ -372,13 +372,11 @@ export type StatsFilter = Partial<Record<(typeof STATS_FILTERS)[number], string 
 export const count = (n: number) => n.toLocaleString('en');
 
 /**
- * A referrer that sent this many visitors in the window, not one of whom read a
- * second page, or engaged with the first and reported their time on it, is a
- * crawler naming a site it never came from, and its visits are left out.
- * Engagement alone clears no one: aocr.org held 179 of acuiq.com's pages open
- * for it in ten hours, and not one tab was ever hidden, which is what sends a time.
+ * A view its reader did something on: gave it input, or left it, which is what
+ * sends its time. A visitor with no such view is not counted, whoever they say
+ * they are. Views from before any reported a time are counted as they stand.
  */
-const BOT_VISITORS = 20;
+const ACTIVE = 'engaged OR seconds IS NOT NULL OR "createdAt" < (SELECT at FROM timed)';
 
 /** A visit's source: its first view's. */
 const VISIT_SOURCE = '(array_agg(source ORDER BY at, id))[1]';
@@ -474,14 +472,16 @@ export interface DigestDay {
 }
 
 export interface Digest {
+  /**
+   * Visitors who did something: gave a page input, or left one, which sends its
+   * time (`startBeacon`). A browser that only opens pages is not counted,
+   * nor are its views.
+   */
   visitors: number;
   /**
-   * Visitors who engaged with a page they viewed: had it in a visible tab for
-   * fifteen seconds, or gave it input (`startBeacon`). Most crawlers that run
-   * scripts render a page and go, and `BOT_VISITORS` drops one that stays
-   * under a referrer's name, so these are people. `ViewDay` keeps no
-   * engagement, so an archived day adds nothing, and the window before is
-   * compared only where engagement was counted from its first day.
+   * Visitors who engaged with a page they viewed: gave it input, or left it
+   * after fifteen seconds in a visible tab (`startBeacon`). `ViewDay` keeps no
+   * engagement, so an archived day adds nothing.
    */
   engaged: number;
   pageviews: number;
@@ -490,16 +490,14 @@ export interface Digest {
   /**
    * Percent of visits that bounced: saw one page and never engaged with it,
    * the complement of `engaged`. Over the visits since the site first counted
-   * engagement, before which every one-page visit would be a bounce; null with none. Compared with the window before as
-   * `engaged` is.
+   * engagement, before which every one-page visit would be a bounce; null with none.
    */
   bounce_rate: number | null;
   /**
    * Median time on page, in seconds: how long its views' pages were in a
    * visible tab, each capped at an hour (`startBeacon`). Over the views that
    * reported one, so a view whose reader left before a second passed, or
-   * whose beacon was lost, is not a zero; null with none. Compared with the
-   * window before as `engaged` is, from `timed_from`.
+   * whose beacon was lost, is not a zero; null with none.
    */
   seconds: number | null;
   /**
@@ -513,7 +511,8 @@ export interface Digest {
    * The headline figures over the same number of days before, narrowed alike.
    * A figure is null where that window reaches back past `counted_from` and
    * the archive cannot stand in for it: event figures always, all of them
-   * when filtered.
+   * when filtered. People's are null too where it holds a view from before any
+   * reported its time, since those count crawlers.
    */
   previous: Record<
     'visitors' | 'engaged' | 'pageviews' | 'visits' | 'bounce_rate' | 'seconds' | 'agents' | 'follow_clicks',
@@ -640,14 +639,14 @@ export async function digest(
     /** The same window over rows kept by the day, whose first day counts whole. */
     const days = `day >= ${dayAgo(back + 1)}${back ? ` AND day < ${dayAgo(back)}` : ''}`;
     return `viewed${s} AS (
-      SELECT id, path, source, country, device, visitor, engaged, seconds, "createdAt" AS at FROM "View" WHERE "siteId" = $1 AND ${at}
+      SELECT * FROM (
+        SELECT id, path, source, country, device, visitor, engaged, seconds, "createdAt" AS at, bool_or(${ACTIVE}) OVER (PARTITION BY visitor) AS active
+        FROM "View" WHERE "siteId" = $1 AND ${at}
+      ) seen WHERE active
     ), marked${s} AS (
       SELECT *, CASE WHEN at - lag(at) OVER (PARTITION BY visitor ORDER BY at, id) <= interval '30 minutes' THEN 0 ELSE 1 END AS starts FROM viewed${s}
     ), numbered${s} AS (
       SELECT *, sum(starts) OVER (PARTITION BY visitor ORDER BY at, id) AS visit FROM marked${s}
-    ), bots${s} AS (
-      SELECT source FROM (SELECT visitor, ${VISIT_SOURCE} AS source, count(*) AS views, bool_or(engaged AND seconds IS NOT NULL) AS stayed FROM numbered${s} GROUP BY visitor, visit) f
-      WHERE source IS NOT NULL GROUP BY 1 HAVING count(DISTINCT visitor) >= ${BOT_VISITORS} AND max(views) = 1 AND NOT bool_or(stayed)
     ), ag${s} AS (
       SELECT visitor, day, hits, entry, tools, ${agentName('bot', 'ua')} AS agent FROM "AgentDay"
       WHERE "siteId" = $1 AND ${days} AND NOT ${ours('ua')}${agentTests.map(t => ` AND ${t}`).join('')}
@@ -655,7 +654,7 @@ export async function digest(
       SELECT visitor, visit, min(at) AS at, count(*) AS views, count(*) = 1 AND NOT bool_or(engaged) AS bounced,
         (array_agg(path ORDER BY at, id))[1] AS entry, ${VISIT_SOURCE} AS source
       FROM numbered${s} GROUP BY visitor, visit
-      HAVING ${[`(${VISIT_SOURCE} IN (SELECT source FROM bots${s})) IS NOT TRUE`, ...tests.map(t => t(s))].join(' AND ')}
+      ${tests.length ? `HAVING ${tests.map(t => t(s)).join(' AND ')}` : ''}
       ${withAgents ? `UNION ALL SELECT visitor, 0, day::timestamp AT TIME ZONE 'UTC', hits, hits = 1, entry, NULL FROM ag${s}` : ''}
     ), v${s} AS (
       SELECT n.id, n.path, n.source, n.country, n.device, n.visitor, n.engaged, n.seconds, n.at FROM numbered${s} n JOIN visits${s} USING (visitor, visit)
@@ -669,33 +668,27 @@ export async function digest(
     )`;
   };
   /**
-   * A figure that views marked `mark` decide. The window before has it only
-   * where they were counted from its first day: its first marked view is on the
-   * day of its first view. An agent's bounce is its one request, which
-   * engagement has no part in.
+   * A figure that people's activity decides. The window before has it only where
+   * every view in it is from after activity was counted: earlier ones count a
+   * crawler as a visitor. An agent's figures have no part in it.
    */
-  const countedFor = (mark: string) => (s: string, figure: string) => {
-    if (!s || agentsOnly) return figure;
-    const first = (where: string) => `(SELECT ${day('min(at)')} FROM viewed${s}${where})`;
-    return `CASE WHEN ${first(` WHERE ${mark}`)} = ${first('')} THEN ${figure} END`;
-  };
-  const engagement = countedFor('engaged');
-  const timing = countedFor('seconds IS NOT NULL');
+  const comparable = (s: string, figure: string) =>
+    !s || agentsOnly ? figure : `CASE WHEN NOT EXISTS (SELECT FROM viewed${s} WHERE at < (SELECT at FROM timed)) THEN ${figure} END`;
   const median = 'round(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds))';
   /** One window's headline figures, as `json_build_object` arguments. */
-  const headline = (s: string) => `'visitors', (SELECT count(DISTINCT visitor) FROM v${s}) + (SELECT visitors FROM archived${s})${
+  const headline = (s: string) => `'visitors', ${comparable(s, `(SELECT count(DISTINCT visitor) FROM v${s}) + (SELECT visitors FROM archived${s})${
         withAgents ? ` + (SELECT count(DISTINCT visitor) FROM ag${s})` : ''
-      },
-      'engaged', ${engagement(s, `(SELECT count(DISTINCT visitor) FROM v${s} WHERE engaged)`)},
-      'pageviews', (SELECT coalesce(sum(views), 0) FROM visits${s}) + (SELECT pageviews FROM archived${s}),
-      'visits', (SELECT count(*) FROM visits${s}) + (SELECT visits FROM archived${s}),
-      'bounce_rate', ${engagement(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s}
+      }`)},
+      'engaged', ${comparable(s, `(SELECT count(DISTINCT visitor) FROM v${s} WHERE engaged)`)},
+      'pageviews', ${comparable(s, `(SELECT coalesce(sum(views), 0) FROM visits${s}) + (SELECT pageviews FROM archived${s})`)},
+      'visits', ${comparable(s, `(SELECT count(*) FROM visits${s}) + (SELECT visits FROM archived${s})`)},
+      'bounce_rate', ${comparable(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s}
         WHERE visit = 0 OR at >= (SELECT min("createdAt") FROM "View" WHERE "siteId" = $1 AND engaged))`)},
-      'seconds', ${timing(s, `(SELECT ${median} FROM v${s})`)},
+      'seconds', ${comparable(s, `(SELECT ${median} FROM v${s})`)},
       'agents', (SELECT count(DISTINCT visitor) FROM ag${s})`;
 
   const [row] = (await sql(
-    `WITH ${chain('', 0)}, ${chain('_p', 1)}, src AS (
+    `WITH timed AS (SELECT min("createdAt") AS at FROM "View" WHERE seconds IS NOT NULL), ${chain('', 0)}, ${chain('_p', 1)}, src AS (
       SELECT coalesce(${sourceName('source')}, '(none)') AS source, count(DISTINCT visitor) AS visitors FROM visits WHERE visit > 0 GROUP BY 1
       UNION ALL SELECT ${sourceName('key')}, value::int FROM a, jsonb_each_text(a.sources)
     )

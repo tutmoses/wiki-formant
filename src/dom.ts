@@ -385,7 +385,7 @@ export function scrollTables(html: string): string {
 let beaconEndpoint = '/api/view';
 let beaconStarted = false;
 
-/** How long a view's page must be visible, in all, before its reader counts as engaged. */
+/** How long a view's page must have been visible, in all, for its reader to count as engaged without giving it input. */
 const ENGAGED_MS = 15_000;
 
 // A browser under automation (Puppeteer, Playwright, Selenium) sets
@@ -406,9 +406,9 @@ const sendBeacon = (body: object) => navigator.webdriver || navigator.sendBeacon
  * React's doubled effects in development send one view, not two.
  *
  * Each view is then marked engaged, `{ path, engaged: true }`, once its reader
- * has had the page in a visible tab for `ENGAGED_MS`, or touches, clicks, types
- * or wheels on it first. Most crawlers that run scripts render a page, leave
- * within seconds and give it no input, so engaged views are mostly people's.
+ * touches, clicks, types or wheels on it, or leaves it after `ENGAGED_MS` in a
+ * visible tab. Time alone marks nothing until the reader leaves: a crawler holds
+ * a page open as long as it likes, and never hides the tab.
  *
  * Its time on page, `{ path, seconds }`, is the whole seconds the page has been
  * in a visible tab, sent each time the tab is hidden (closing it hides it) and
@@ -427,23 +427,19 @@ export function startBeacon(endpoint = '/api/view'): void {
   let shown = 0;
   let since = 0;
   let sent = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const visible = () => shown + (since && Date.now() - since);
-  const report = () => {
-    const seconds = Math.round(visible() / 1000);
-    if (last && seconds > sent) sendBeacon({ path: last, seconds: (sent = seconds) });
-  };
   const engage = () => {
-    clearTimeout(timer);
     if (pending !== null) sendBeacon({ path: pending, engaged: true });
     pending = null;
   };
+  const report = () => {
+    if (visible() >= ENGAGED_MS) engage();
+    const seconds = Math.round(visible() / 1000);
+    if (last && seconds > sent) sendBeacon({ path: last, seconds: (sent = seconds) });
+  };
   const watch = () => {
-    clearTimeout(timer);
-    if (document.visibilityState === 'visible') {
-      since ||= Date.now();
-      if (pending !== null) timer = setTimeout(engage, Math.max(0, ENGAGED_MS - visible()));
-    } else {
+    if (document.visibilityState === 'visible') since ||= Date.now();
+    else {
       if (since) shown += Date.now() - since;
       since = 0;
       report();
