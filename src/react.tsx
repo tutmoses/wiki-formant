@@ -2256,7 +2256,7 @@ export function useArticlePasses(ref: RefObject<HTMLElement | null>, deps: Depen
 }
 
 /**
- * A page's blocks as a `.stack`, each in a slot of its own, with the article
+ * A page's blocks as a `.block-stack`, each in a slot of its own, with the article
  * passes run over them whenever they change. The switch over a block's type is
  * the caller's (`render`), as the block union is.
  */
@@ -2269,7 +2269,7 @@ export function BlockStack<B extends { id: string }>({ blocks, render, className
   useArticlePasses(ref, [blocks]);
   if (!blocks.length) return null;
   return (
-    <div ref={ref} className={cx('stack', className)}>
+    <div ref={ref} className={cx('block-stack', className)}>
       {blocks.map(block => <div key={block.id}>{render(block)}</div>)}
     </div>
   );

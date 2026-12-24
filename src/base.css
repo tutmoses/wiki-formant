@@ -21,7 +21,7 @@
    rule that must, because no token covers what it does, is licensed by a
    `/* licensed: <why> *\/` comment directly above it.
 
-   @dressed app-shell app-header app-main app-footer header-btn header-nav header-logo skip-link wiki-layout wiki-sidebar wiki-rail dock dock-button empty-state empty-state-title empty-state-desc empty-state-action breadcrumbs article-meta stats-figures infobox infobox-series infobox-facts page-with-infobox columns-layout code-block code-block-control code-block-button code-block-menu code-block-option search-field wiki-cat category-listing results-bar facet-summary filter-toggle category-with-rail category-rail facet-group facet-group-label facet-option alpha-index alpha-letter sort-links revision-history revision revision-head revision-details
+   @dressed app-shell app-header app-main app-footer header-btn header-nav header-logo skip-link wiki-layout wiki-sidebar wiki-rail dock dock-button empty-state empty-state-title empty-state-desc empty-state-action breadcrumbs article-meta stats-figures infobox infobox-series infobox-facts page-with-infobox columns-layout block-stack see-also code-block code-block-control code-block-button code-block-menu code-block-option search-field wiki-cat category-listing results-bar facet-summary filter-toggle category-with-rail category-rail facet-group facet-group-label facet-option alpha-index alpha-letter sort-links revision-history revision revision-head revision-details
 */
 
 /* ---- the page frame ---------------------------------------------------------
@@ -34,7 +34,9 @@
    gutter 16 / 24 / 64px at base / 640 / 1024, the header, column and footer
    reading the same one so they line up: prose that spans the column takes
    its margin from the gutter, not from a measure. Beside prose, an infobox takes
-   --infobox-width. STRUCTURE.md D8 is the spec.
+   --infobox-width. Up and down, a page opens --frame-pad-top under the header
+   (16 / 24px at base / 640) and closes --frame-pad-foot over the footer (32px),
+   its blocks --frame-gap (16px) apart. STRUCTURE.md D8 is the spec.
 
    This file loads into the components layer, which outranks Tailwind's theme
    layer: a site does not restate these in `@theme`, and one that must differ
@@ -46,8 +48,10 @@
      past which a facts panel is a page of its own. */
   --infobox-width: clamp(15rem, 33%, 22rem);
   --page-pad: 1rem;
+  --frame-pad-top: 1rem;
+  --frame-pad-foot: 2rem;
 }
-@media (min-width: 40rem) { :root { --page-pad: 1.5rem; } }
+@media (min-width: 40rem) { :root { --page-pad: 1.5rem; --frame-pad-top: 1.5rem; } }
 @media (min-width: 64rem) { :root { --page-pad: 4rem; } }
 
 /* ---- the shell ----------------------------------------------------------------
@@ -81,14 +85,14 @@
    `--header-btn-hover` (--ui-surface-2) and `--header-ink-hover`, and lit so
    while its `Menu` is open. A site sets
    the tokens, never the class. */
-.app-shell { display: flex; flex-direction: column; min-height: 100dvh; padding-block: var(--shell-pad-block, 0); }
-/* The footer's rule and gap above it are `--footer-border` (none) and
-   `--footer-gap` (0); its padding `--footer-pad` (2rem). Under a dock its foot
+.app-shell { display: flex; flex-direction: column; min-height: 100dvh; }
+/* The footer's rule is `--footer-border` (none) and its padding `--footer-pad`
+   (2rem); the room above it is the frame's. Under a dock its foot
    clears the discs, `--footer-pad-end`, so the last line is never under one.
    Its closing note stops at `--footer-note-width` (none). */
 .app-shell:has(> .dock) { --footer-pad-end: calc(var(--dock-button, 3rem) + 2 * var(--dock-inset, 1rem)); }
 .app-header { position: sticky; top: 0; z-index: var(--header-z, 40); display: flex; flex-wrap: var(--header-wrap, nowrap); align-items: center; justify-content: var(--header-justify, normal); gap: var(--header-gap, 1rem); min-height: var(--rail-top, auto); padding-inline: var(--header-pad, var(--page-pad)); background: var(--header-bg, none); border-block-end: var(--header-border, none); backdrop-filter: var(--header-filter, none); }
-.app-footer { margin-block-start: var(--footer-gap, 0); padding-block: var(--footer-pad, 2rem) var(--footer-pad-end, var(--footer-pad, 2rem)); border-block-start: var(--footer-border, none); font-size: var(--ui-small); color: var(--ui-muted); }
+.app-footer { padding-block: var(--footer-pad, 2rem) var(--footer-pad-end, var(--footer-pad, 2rem)); border-block-start: var(--footer-border, none); font-size: var(--ui-small); color: var(--ui-muted); }
 /* `SiteFooter`: the site's matter, a row of links, the owner and licence line. */
 .app-footer__frame { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; text-align: center; }
 .app-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.25rem; }
@@ -105,6 +109,11 @@
    page wider than the window is cut at its edge and the window stays the one
    scroller, so the sticky rail still sticks. */
 .app-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; overflow-x: clip; }
+/* The column's room above and below, and between its blocks: on whichever box
+   is the column, the shell's main, `RailFrame`'s frame or a band's own. A main
+   that gives way to one of the others gives its padding up with its gutters. */
+.app-main.page-frame, .wiki-layout__main > .page-frame, .page-bleed > .page-frame { display: flex; flex-direction: column; gap: var(--frame-gap, 1rem); padding-block: var(--frame-pad-top) var(--frame-pad-foot); }
+.app-main.page-frame:has(> .wiki-layout, > .page-bleed) { gap: 0; padding-block: 0; }
 /* The column is a container, so a block inside it lays out by the width it
    has (ColumnsView's split, the infobox's) rather than by the window's. */
 .page-frame { width: 100%; max-width: var(--content-width); margin-inline: auto; padding-inline: var(--page-pad); container-type: inline-size; }
@@ -185,12 +194,13 @@
 /* ---- layout primitives ------------------------------------------------------
    A column, a row and a row with its ends pushed apart. radix-wiki and caper
    wrote these with the same gaps, and acuiq2 the column; a site that meant
-   something else by a name renamed its own. The gaps are the ones all of them
-   used, so they stay here rather than going back to every stylesheet. */
-.stack, .stack-xs, .stack-sm, .stack-lg { display: flex; flex-direction: column; gap: 1rem; }
+   something else by a name renamed its own. A suffix is one size on either
+   axis: xs 4, sm 8, md 12, lg 16, xl 24px. Bare, a stack is 16 and a row 8. */
+.stack, .stack-xs, .stack-sm, .stack-md, .stack-xl { display: flex; flex-direction: column; gap: 1rem; }
 .stack-xs { gap: 0.25rem; }
 .stack-sm { gap: 0.5rem; }
-.stack-lg { gap: 1.5rem; }
+.stack-md { gap: 0.75rem; }
+.stack-xl { gap: 1.5rem; }
 .row, .row-xs, .row-md, .row-lg { display: flex; align-items: center; gap: 0.5rem; }
 .row-xs { gap: 0.25rem; }
 .row-md { gap: 0.75rem; }
@@ -237,14 +247,12 @@
    The site sets `--rail-top` (what the sticky rail clears, a header's height),
    `--rail-border` (the rule between rail and article, which becomes the
    drawer's foot), `--rail-bg`, the rail's surface, and `--layout-bg`, the
-   ground under rail and column together. The column beside it is
-   a flex column, as the shell's main is, its blocks `--frame-gap` apart and
-   `--frame-pad-block` from the header and footer. Its rows are tokens, so a site sets
+   ground under rail and column together. Its rows are tokens, so a site sets
    numbers in `:root` rather than restating the classes:
      --rail-pad-block  the scroll box's block padding (1rem 3rem)
      --rail-section    the gap between its groups (1.5rem)
      --rail-gap        the gap between its rows (1px)
-     --rail-row        a row's block padding (0.35rem)
+     --rail-row        a row's height (2.25rem)
      --rail-inline     a row's inline padding (0.5rem)
      --rail-size       a row's type size (inherited)
      --rail-ink        a row's colour (--ui-muted)
@@ -263,14 +271,13 @@
                                                 no margin, no rule, the rows' size)
      --rail-toc-top, --rail-toc-border          the space and rule above "On this page" (none)
      --rail-toc-indent                          its list's indent (0)
-     --rail-toc-row, --rail-toc-inline          its rows' padding (the rows')
+     --rail-toc-row, --rail-toc-inline          its rows' padding (0.25rem, the rows')
      --rail-toc-rule, --rail-toc-radius         a row's resting rule (--ui-border) and corner (0)
    Closed is the class
    or `html[data-sidebar='closed']`, whichever says so first: the boot script
    writes the attribute before React can, and React writes the class. */
 .wiki-layout { display: flex; flex: 1 1 auto; align-items: flex-start; background: var(--layout-bg, none); }
 .wiki-layout__main { flex: 1 1 0%; min-width: 0; }
-.wiki-layout__main > .page-frame { display: flex; flex-direction: column; gap: var(--frame-gap, 0); padding-block: var(--frame-pad-block, 0); }
 .wiki-sidebar {
   position: sticky;
   top: var(--rail-top, 0px);
@@ -318,6 +325,30 @@ html[data-sidebar='closed'] .wiki-sidebar { width: 0; }
      contents instead of scrolling it. */
   .wiki-sidebar__scroll { width: auto; height: auto; max-height: 70dvh; }
 }
+
+/* ---- an article's rhythm ------------------------------------------------------
+   `.article-body` is stored prose, on a page and in its editor alike, and
+   `BlockStack` sets a page's blocks one under another. All the space is above:
+   16px over a block, 32 over an h2 and 24 over an h3 or h4, 12 under any of
+   them, 4 between a list's items. A heading takes its room whether or not it is
+   the first thing in its block, so where an author split the text never shows.
+   The measures scale with `--space` (1rem), which a site with a density sets;
+   `--prose-gap` is a paragraph's own. Type, and what sits inside a callout,
+   stay the site's. `:where` leaves these next to no specificity, so a
+   component in the prose keeps its own margins; a site restates none of them. */
+:where(.article-body) > * { margin-block: 0; }
+:where(.article-body, .article-body :is(blockquote, td, dd, [data-tab-item])) > * + *,
+:where(.article-body) li > p + p { margin-top: var(--prose-gap, var(--space, 1rem)); }
+:where(.article-body) > * + h2 { margin-top: calc(var(--space, 1rem) * 2); }
+:where(.article-body) > * + :is(h3, h4) { margin-top: calc(var(--space, 1rem) * 1.5); }
+:where(.article-body) > :is(h1, h2, h3, h4) + * { margin-top: calc(var(--space, 1rem) * 0.75); }
+:where(.article-body) :is(li + li, li > :is(ul, ol), dt + dd, dd + dd) { margin-top: calc(var(--space, 1rem) * 0.25); }
+.block-stack { display: flex; flex-direction: column; gap: var(--space, 1rem); }
+.block-stack > * + :has(> .article-body > h2:first-child, > .columns-layout > .column-view:first-child > .article-body:first-child > h2:first-child),
+.column-view > * + .article-body:has(> h2:first-child),
+.stack > * + .block-stack:has(> :first-child > .article-body > h2:first-child) { margin-top: var(--space, 1rem); }
+.block-stack > * + :has(> .article-body > :is(h3, h4):first-child),
+.column-view > * + .article-body:has(> :is(h3, h4):first-child) { margin-top: calc(var(--space, 1rem) * 0.5); }
 
 /* ---- the block views and the infobox ---------------------------------------
    The structure three or four sites had each restated around this markup;
@@ -424,7 +455,7 @@ html[data-sidebar='closed'] .wiki-sidebar { width: 0; }
 .infobox table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 /* A fixed column cannot grow, so a cell that cannot wrap spills out of it: caper's
    prose tables keep their labels on one line, and its infobox keys ran into the
-   values. One element more specific than a site's `.typo-prose th`. */
+   values. One element more specific than a site's `.article-body th`. */
 .infobox table :is(th, td) { white-space: normal; }
 .infobox :is(th, td) { padding: 0.375rem 0.5rem; border: 0; border-bottom: 1px solid var(--ui-border); background: none; text-align: left; vertical-align: top; }
 /* Labels are short and values are the reading: 42% still fits "Published:". */
@@ -520,6 +551,9 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .page-ref-time { flex-shrink: 0; font-size: var(--ui-small); color: var(--ui-muted); }
 .page-refs-empty { color: var(--ui-muted); }
 
+/* `RelatedPages`: ruled off from the page above it. */
+.see-also { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--ui-border); }
+.see-also-heading { margin: 0; }
 .see-also-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
 .see-also-item { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; padding: 0.75rem; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); color: inherit; text-decoration: none; transition: border-color 150ms; }
 .see-also-item:hover { border-color: var(--ui-accent); }
@@ -636,23 +670,23 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .testimonial > blockquote { margin: 0 0 0.75rem; font-size: 1.125rem; }
 .testimonial figcaption small { color: var(--ui-muted); }
 
-.events { column-gap: 1rem; margin-block: 1rem; }
-.events h2 { margin: 0 0 1rem; }
-.events ol ~ h2 { margin-top: 2.5rem; }
-.event-list { row-gap: 0.75rem; }
+.events { column-gap: var(--space, 1rem); margin-block: 1rem; }
+.events h2 { margin: 0 0 var(--space, 1rem); }
+.events ol ~ h2 { margin-top: calc(var(--space, 1rem) * 2.5); }
+.event-list { row-gap: calc(var(--space, 1rem) * 0.75); }
 .event-list time { color: var(--ui-muted); font-variant-numeric: tabular-nums; }
 @container (max-width: 30rem) {
-  .event-list li + li { margin-top: 0.75rem; }
+  .event-list li + li { margin-top: calc(var(--space, 1rem) * 0.75); }
 }
 .event-now { margin-left: 0.5em; padding: 0.1em 0.55em; border-radius: 999px; background: var(--ui-accent); color: var(--ui-on-accent); font-size: 0.8em; white-space: nowrap; }
 
 .locations { margin-block: 1rem; }
-.locations > h2 { margin: 0 0 1rem; }
-.place :is(h2, h3) { margin: 0 0 0.5rem; }
-.places { gap: 2rem 1.5rem; }
-.place { gap: 0.5rem; }
+.locations > h2 { margin: 0 0 var(--space, 1rem); }
+.place :is(h2, h3) { margin: 0 0 calc(var(--space, 1rem) * 0.5); }
+.places { gap: calc(var(--space, 1rem) * 2) calc(var(--space, 1rem) * 1.5); }
+.place { gap: calc(var(--space, 1rem) * 0.5); }
 .place-picture, .place-map { border-radius: var(--ui-radius); }
-.place-map { margin-top: 0.5rem; background: var(--ui-surface); }
+.place-map { margin-top: calc(var(--space, 1rem) * 0.5); background: var(--ui-surface); }
 .place-state { font-size: 0.9em; color: var(--ui-muted); }
 .place-state[data-open] { font-weight: 600; color: inherit; }
 .place-state[data-open]::before { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em; border-radius: 50%; background: var(--ui-up); vertical-align: 0.1em; }
@@ -725,7 +759,7 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .wiki-rail__list li { display: flex; flex-direction: column; gap: var(--rail-gap, 1px); }
 .wiki-rail__subtree { margin-inline-start: var(--rail-subtree-offset, 0); padding-inline-start: var(--rail-subtree-indent, 0.75rem); border-inline-start: var(--rail-subtree-rule, none); }
 .wiki-rail__subtree .wiki-rail__item { font-size: var(--rail-subtree-size, var(--rail-size)); }
-.wiki-rail__item { display: flex; align-items: center; gap: 0.5rem; padding: var(--rail-row, 0.35rem) var(--rail-inline, 0.5rem); border-radius: var(--rail-radius, var(--ui-radius)); font-size: var(--rail-size); color: var(--rail-ink, var(--ui-muted)); text-decoration: none; transition: background-color 150ms, color 150ms; }
+.wiki-rail__item { display: flex; align-items: center; gap: 0.5rem; min-height: var(--rail-row, 2.25rem); padding-inline: var(--rail-inline, 0.5rem); border-radius: var(--rail-radius, var(--ui-radius)); font-size: var(--rail-size); color: var(--rail-ink, var(--ui-muted)); text-decoration: none; transition: background-color 150ms, color 150ms; }
 .wiki-rail__item:hover { background: var(--rail-hover, var(--ui-surface-2)); color: inherit; }
 .wiki-rail__item--active,
 .wiki-rail__item--active:hover { background: var(--ui-accent-soft); color: var(--ui-accent); font-weight: var(--rail-weight, 600); }
@@ -737,7 +771,7 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .wiki-rail__label { padding: var(--rail-label-pad, 0 0.5rem 0.25rem); border-block-end: var(--rail-label-rule, none); font-family: var(--rail-label-font); font-size: var(--rail-label-size, 0.75rem); font-weight: var(--rail-label-weight, 600); letter-spacing: var(--rail-label-tracking, 0.04em); text-transform: var(--rail-label-case, uppercase); color: var(--ui-muted); }
 .wiki-rail__group:has(> .wiki-rail__toc-btn) { padding-block-start: var(--rail-toc-top, 0); border-block-start: var(--rail-toc-border, none); }
 .wiki-rail__toc-list { padding-inline-start: var(--rail-toc-indent, 0); }
-.wiki-rail__toc-btn, .wiki-rail__toc-item { display: flex; align-items: center; gap: 0.25rem; width: 100%; padding: var(--rail-toc-row, var(--rail-row, 0.25rem)) var(--rail-toc-inline, var(--rail-inline, 0.5rem)); border: 0; background: none; font: inherit; color: var(--ui-muted); text-align: left; cursor: pointer; }
+.wiki-rail__toc-btn, .wiki-rail__toc-item { display: flex; align-items: center; gap: 0.25rem; width: 100%; padding: var(--rail-toc-row, 0.25rem) var(--rail-toc-inline, var(--rail-inline, 0.5rem)); border: 0; background: none; font: inherit; color: var(--ui-muted); text-align: left; cursor: pointer; }
 /* "On this page" is a button whose words are a label: the button takes the
    label's type, and the label inside it is the button's words, with none of a
    group label's inset of its own. Two sites had each stripped it. */
@@ -862,7 +896,8 @@ body:not(:has(.wiki-layout)) .wiki-rail__toggle { display: none; }
 }
 .page-banner::before { content: ''; grid-area: 1 / 1; aspect-ratio: 4 / 1; max-height: 12rem; }
 .page-banner > :is(img, picture, svg) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* `relative` only so it paints above the picture. */
+/* `relative` only so it paints above the picture. Its padding is 12 / 16 / 24px
+   at base / 640 / 1024. */
 .page-banner__body {
   grid-area: 1 / 1;
   position: relative;
@@ -871,8 +906,10 @@ body:not(:has(.wiki-layout)) .wiki-rail__toggle { display: none; }
   justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
-  padding: var(--ui-pad);
+  padding: 0.75rem;
 }
+@media (min-width: 40rem) { .page-banner__body { padding: 1rem; } }
+@media (min-width: 64rem) { .page-banner__body { padding: 1.5rem; } }
 .page-banner__body > :is(h1, nav) { margin: 0; }
 /* CardBanner: the same picture or art at the top of a card, cropped to 4:1. */
 .card-banner { position: relative; display: block; aspect-ratio: 4 / 1; overflow: hidden; background: var(--banner-field, var(--ui-surface)); }
