@@ -4,7 +4,7 @@
 // An app's `knip.ts` spreads it and adds what is its own:
 //
 //   import base from 'wiki-formant/knip';
-//   export default { ...base, ignoreBinaries: [...base.ignoreBinaries, 'ffmpeg'] };
+//   export default { ...base, ignoreBinaries: ['ffmpeg'] };
 
 const config = {
   $schema: 'https://unpkg.com/knip@6/schema.json',
@@ -24,8 +24,6 @@ const config = {
     // Reached through `@tailwindcss/postcss` and the `@import` in globals.css.
     'tailwindcss',
   ],
-  // The Vercel CLI the scripts shell out to for a cache tag; a global, never a dependency.
-  ignoreBinaries: ['vercel'],
 };
 
 export default config;

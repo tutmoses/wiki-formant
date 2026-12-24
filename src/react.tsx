@@ -1514,6 +1514,36 @@ export function SearchField<T>({
   );
 }
 
+// ---- category listing ----------------------------------------------------------
+
+/**
+ * `CategoryListing`'s one moving part: where the listing is too narrow for a
+ * rail, the filters wait behind a button, so a phone gets the pages first. The
+ * rail and the cards arrive rendered. @internal
+ */
+export function ListingFrame({ summary, sorts, rail, narrowed, children }: { summary: ReactNode; sorts: ReactNode; rail: ReactNode; narrowed: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="category-listing">
+      <div className="results-bar">
+        {summary}
+        <div className="results-controls">
+          {rail && (
+            <button type="button" className="filter-toggle" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+              Filters{narrowed > 0 && ` · ${narrowed}`}
+            </button>
+          )}
+          {sorts}
+        </div>
+      </div>
+      <div className={rail ? 'category-with-rail' : undefined} data-open={open || undefined}>
+        <div className="category-results">{children}</div>
+        {rail}
+      </div>
+    </div>
+  );
+}
+
 // ---- revision restore ---------------------------------------------------------
 
 /** Resolves to an error message to show, or null on success. */
@@ -1543,6 +1573,13 @@ export function restoreViaPost<Id>(endpoint: string): RestoreRevision<Id> {
 /** A restore: one in flight, or the last one's failure. */
 type RestoreState<Id> = { status: 'idle' } | { status: 'restoring'; id: Id } | { status: 'failed'; error: string };
 
+/** What `RevisionHistory` draws its Restore buttons from. */
+export interface RevisionRestore<Id> {
+  restore: (id: Id, label: string) => Promise<void>;
+  busyId: Id | null;
+  error: string | null;
+}
+
 /**
  * Confirm, restore, report. A restore writes the old state forward as a new
  * revision, which is what the default question says. A `restore` that throws is a failure like one
@@ -1551,7 +1588,7 @@ type RestoreState<Id> = { status: 'idle' } | { status: 'restoring'; id: Id } | {
 export function useRevisionRestore<Id>(
   restore: RestoreRevision<Id>,
   options: { onRestored: () => void; confirm?: (label: string) => string | false },
-): { restore: (id: Id, label: string) => Promise<void>; busyId: Id | null; error: string | null } {
+): RevisionRestore<Id> {
   const [state, setState] = useState<RestoreState<Id>>({ status: 'idle' });
   // One restore at a time: a second, started while the first is in flight,
   // would have its "Restoring…" cleared by the first one finishing.

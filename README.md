@@ -100,10 +100,13 @@ parseWikiPath(tree, ['contents', 'tech', 'radix-engine', 'history']);
 import { categoryView } from 'wiki-formant/category';
 
 const view = await categoryView({ tree, taxonomy, pages: store }, 'ecosystem', searchParams);
-// { sort, total, pages, all, filters, letter, facets, letters, sortable, clearHref, sortHref, sections }
+// { listing: { total, pages, narrowed, facets, letters, sorts, clearHref }, all, sections }
+
+<CategoryListing listing={view.listing} name="Ecosystem" link={Link}>{view.listing.pages.map(…)}</CategoryListing>
 ```
 
-A link carries `sort` only when it is not the category's default, so the bare category and its default are one address.
+- A link carries `sort` only when it is not the category's default, so the bare category and its default are one address. `sortable: false` is for a reader that lists in one order only.
+- `narrowPages(taxonomy, tagPath, pages, query, { sort, fallback })` is the listing alone, over pages already read and in order: plain data and synchronous, so a prerendered page can narrow in the browser. `categorySort` reads the query's order and `sortControls` gives its links to a view that draws no listing.
 
 ## Wiki read tools
 
@@ -344,10 +347,10 @@ import { Rail } from 'wiki-formant/next';
 
 ```tsx
 import Link from 'next/link';
-import { Breadcrumbs, FacetBar, FacetSummary, InfoboxFacts, JsonLd, Pager } from 'wiki-formant/react-server';
+import { Breadcrumbs, CategoryListing, InfoboxFacts, JsonLd, Pager } from 'wiki-formant/react-server';
 
 <Breadcrumbs link={Link} items={tree.crumbs(path)} base={SITE_URL} />
-<FacetBar link={Link} facets={groups} letters={letters} alphaFirst />
+<CategoryListing link={Link} listing={view.listing} name="Ecosystem">{cards}</CategoryListing>
 <Pager href={p => `?page=${p}`} page={page} total={totalPages} noun="Page" />
 ```
 
@@ -355,7 +358,7 @@ import { Breadcrumbs, FacetBar, FacetSummary, InfoboxFacts, JsonLd, Pager } from
 - `EmptyState({ title, description, action, as, className })` is "there is nothing here": a 404 (`as="h1"`), an empty table, a filtered-out grid. `.empty-state` > the title (`h1`, or `p.empty-state-title`), `.empty-state-desc`, `.empty-state-action`; `base.css` stacks and centres it, the site sets its look on the `--empty-*` tokens.
 - `NotFound({ site, link, buttonClassName })` is what `not-found.tsx` draws: an `EmptyState` in `.not-found` titled "Page not found", `site.notFound`'s `description` under it, and its `home` (the front page, Home, unless given) as a `.btn-primary` link.
 
-- `FacetBar` renders `facetControls` and `alphaControls`; `letterRow`, `letterControl`, `text` and `letterCounts="title"` separate the A–Z row and let a label truncate while its count stays.
+- `CategoryListing` draws a category's pages: the count, Clear and the sort (`SortLinks`) over the site's cards, beside a rail of the A–Z index and the facets that a listing narrower than 768px keeps behind a Filters button. A category with no filters gives `{ total, pages }` alone. `base.css` draws it on the `--ui-*` tokens.
 - `Breadcrumbs` renders the trail and its `BreadcrumbList` JSON-LD together; `base` makes the URLs absolute.
 - `JsonLd` escapes every `<`, so an authored `</script>` cannot close the tag.
 - `SiteDocument` is the root layout's `<html>`: the rail's boot script and the `site`'s `SiteLinks` in the head, its `JsonLd` graph and `Beacon` (`beacon`, on by default) in the body, `suppressHydrationWarning` for the attribute the script stamps. Other props go on `<html>`; `bodyClassName` on the body.
@@ -380,8 +383,8 @@ export default function NotFoundPage() {
 
 - `SiteLinks` is the root layout's agent-surface `<link>`s: `/llms.txt` as `help`, the RSS `feeds`, the OpenAPI document as `service-desc` and the agent card as `service-meta` (`described`, on by default), `/AGENTS.md` as `service-doc` (`agentsMd`). React hoists them into `<head>` from anywhere. `service-desc` is never the MCP endpoint, which is POST-only.
 - `Pager` steps by links (`href`) or buttons (`onPage`, `wrap`); a step with nowhere to go stays in place, inert. `SnapDots` are a snap row's dots.
-- `FacetSummary` is the count and Clear line under the facets; `RelatedPages` the see-also aside; `InfoboxAside` the facts landmark with its series line; `InfoboxFacts` renders `metadataRows` with `formatFactValue` as its default cell.
-- `RevisionChanges` renders `withChanges` rows; `MaintenanceQueues` renders `maintenanceQueues`; `Cite` is an article's citation in a `<details>`.
+- `RelatedPages` is the see-also aside; `InfoboxAside` the facts landmark with its series line; `InfoboxFacts` renders `metadataRows` with `formatFactValue` as its default cell.
+- `RevisionHistory` lists a page's versions, newest first, each opening on the blocks and words it changed; `useRevisionRestore`'s answer as `restore` puts a Restore button on every version but the current one (`deleted`: on that one too), `author` signs a row and `locked` holds the buttons while an editor saves. `RevisionChanges` is one version's changes alone, for a list that is not a page's history. `MaintenanceQueues` renders `maintenanceQueues`; `Cite` is an article's citation in a `<details>`.
 - `ArticleMeta` is an article's provenance line, `ul.article-meta`: `children` (who wrote it), Updated (`updated`, or `updatedLabel`), `version`, `revisions` (linked to `historyHref`), `verified`, the `license` and `cite`. `PageWithInfobox` sets a body beside its `infobox` in `.page-with-infobox` > `.page-main-content`, and is the body alone without one.
 - `SectionIndex` is a front page's or a section page's listing (STRUCTURE.md S12): `groups` of `{ title, href, blurb, glyph, count, sections, pages, more }`, each `.wiki-cat` headed by a link to its section (`.wiki-cat__head`, its heading at `level`) and its `blurb` (`.wiki-cat__blurb`), its sections as `IndexCards` (`.wiki-grid--sections` of `IndexCardLink`, `.wiki-card--section` with a glyph, status, count, blurb and an optional banner `thumb`) and its pages as title tiles in `.wiki-grid`, the blurb a tooltip. `base.css` draws them on the `--ui-*` tokens; `--index-glyph` inks the marks and `--index-edge` a section card's leading edge.
 
@@ -534,7 +537,7 @@ import { withChanges } from 'wiki-formant/history';
 
 const diff = computeRevisionDiff({ currentVersion: page.version, oldContent, newContent, oldTitle, newTitle });
 const rows = withChanges(revisionsNewestFirst);   // each row needs its `content`; it leaves without it
-<RevisionChanges changes={rows[0].changes} label={type => BLOCK_LABELS[type]} />
+<RevisionHistory revisions={rows} label={type => BLOCK_LABELS[type]} />
 ```
 
 - Blocks match by id, so a moved block is one `moved`. Container keys are walked as their own entries, never diffed as attributes. A path like `root.1.columns.0.blocks.2` is part of the contract; pass `containers` beyond the core two.
@@ -584,7 +587,7 @@ const AGENT_CARD = agentCard({ name, description, url: `${SITE_URL}/api/mcp`, ve
 export const GET = wellKnownHandler({ agentCard: AGENT_CARD, mcpManifest: mcpManifest({ … }), openapi: SPEC });
 ```
 
-The card is served at `agent-card.json`, and its `url` is the MCP endpoint, which answers A2A. The well-known routes serve `MCP_REGISTRY_PUBLIC_KEY` at `/.well-known/mcp-registry-auth`, 404 when unset.
+The card is served at `agent-card.json`, and its `url` is the MCP endpoint, which answers A2A. The well-known routes serve `MCP_REGISTRY_PUBLIC_KEY` at `/.well-known/mcp-registry-auth`, 404 when unset. `glama`, the claim token from a Glama account, is served as `glama.json`, the proof that the MCP server Glama lists on this domain is its owner's.
 
 ## OpenAPI
 
@@ -794,7 +797,7 @@ export const POST = viewRoute();
 
 ## Passkeys and the stats page
 
-`wiki-formant/passkey`: the door to a site's own admin pages, a passkey and nothing else. `wiki-formant/stats`: the stats page behind it.
+`wiki-formant/passkey`: the passkey ceremony, and the door to a site's own admin pages, a passkey and nothing else. `wiki-formant/stats`: the stats page behind it.
 
 ```ts
 // src/lib/admin.ts
@@ -813,7 +816,8 @@ return (
 );
 ```
 
-- There is no sign-up: every passkey is saved from a single-use link `npx passkey-invite` prints. A passkey is bound to its host. Deleting a `Passkey` row signs out every session it opened. Tokens are kept only as hashes (`prisma/passkey.prisma`). Its challenges spend a shared budget, so the app also needs `prisma/rate-limit.prisma`.
+- `createPasskeys({ rpName, challenges: tableChallenges(prisma.challenge) })` is the ceremony for a site whose passkeys open its own accounts: `registrationOptions`, `register`, `authenticationOptions` and `authenticate`, each given the relying party. It answers the passkey to keep, or the counter, or null for a response that does not verify; whose passkey it is and what it opens are the site's.
+- The gate has no sign-up: every passkey is saved from a single-use link `npx passkey-invite` prints. A passkey is bound to its host. Deleting a `Passkey` row signs out every session it opened. Tokens are kept only as hashes (`prisma/passkey.prisma`). Its challenges spend a shared budget, so the app also needs `prisma/rate-limit.prisma`.
 - A challenge store that does not answer is a 503 (`SIGN_IN_UNAVAILABLE`, `wiki-formant/http`), never a refused passkey.
 - `gate.signedIn(cookie)` is a page's check and `gate.allows(request)` a write route's.
 - `statsQuery` reads `?days=` (1, 7, 30, 90, 365 or all) and the narrowings `?segment=`, `?page=`, `?entry=`, `?source=`, `?country=`, `?device=`, which stack and recount every figure from the visits that pass.

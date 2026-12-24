@@ -354,18 +354,6 @@ export async function mapBlockTreeAsync<B>(
   );
 }
 
-/**
- * Whether any leaf satisfies `predicate`, containers included, so a code block
- * inside an infobox still ships its highlighter.
- */
-export function someBlock<B>(
-  blocks: readonly B[],
-  predicate: (block: B) => boolean,
-  containers: (block: B) => B[][] | null,
-): boolean {
-  return leafBlocks(blocks, containers).some(predicate);
-}
-
 // ---- the shared leaf renderers ----------------------------------------------
 
 /**

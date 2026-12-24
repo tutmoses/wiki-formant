@@ -21,7 +21,7 @@
    rule that must, because no token covers what it does, is licensed by a
    `/* licensed: <why> *\/` comment directly above it.
 
-   @dressed app-shell app-header app-main app-footer header-btn header-nav header-logo skip-link wiki-layout wiki-sidebar wiki-rail dock dock-button empty-state empty-state-title empty-state-desc empty-state-action breadcrumbs article-meta stats-figures infobox infobox-series infobox-facts page-with-infobox columns-layout code-block code-block-control code-block-button code-block-menu code-block-option search-field wiki-cat
+   @dressed app-shell app-header app-main app-footer header-btn header-nav header-logo skip-link wiki-layout wiki-sidebar wiki-rail dock dock-button empty-state empty-state-title empty-state-desc empty-state-action breadcrumbs article-meta stats-figures infobox infobox-series infobox-facts page-with-infobox columns-layout code-block code-block-control code-block-button code-block-menu code-block-option search-field wiki-cat category-listing results-bar facet-summary filter-toggle category-with-rail category-rail facet-group facet-group-label facet-option alpha-index alpha-letter sort-links revision-history revision revision-head revision-details
 */
 
 /* ---- the page frame ---------------------------------------------------------
@@ -457,8 +457,7 @@ tbody > tr:nth-child(even) > :is(th, td):not(.chart *) { background-image: linea
 .article-meta { clear: both; display: flex; flex-wrap: wrap; align-items: var(--meta-align, baseline); gap: var(--meta-gap, 0.25rem 0.5rem); margin: var(--meta-margin, 0); padding: var(--meta-pad, 0); border-block-start: var(--meta-rule, none); list-style: none; font-size: var(--meta-size, var(--ui-small)); line-height: var(--meta-line, inherit); color: var(--ui-muted); }
 .article-meta > li { margin: 0; }
 .article-meta > li + li::before { content: '·'; margin-inline-end: var(--meta-sep-gap, 0.5rem); }
-.article-meta a { color: inherit; }
-.article-meta a:hover { color: var(--ui-accent); }
+.article-meta a { color: var(--ui-accent); }
 .article-meta .article-cite, .article-meta .article-cite summary { display: inline; }
 
 /* `SectionIndex`: one group per section, its head a link to it, then its
@@ -594,7 +593,44 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .heading-anchor:hover { color: var(--ui-accent); }
 :is(h2, h3, h4, h5, h6):hover > .heading-anchor, .heading-anchor:focus-visible { opacity: 1; }
 
-.facet-summary { margin: 0; font-size: var(--ui-small); color: var(--ui-muted); }
+/* `CategoryListing`: the count, the way back to all of it and the sort over a
+   rule, then the site's cards beside the filters. The rail sits in the
+   infobox's column and sticks as it does, from the same 768px of the listing;
+   narrower than that it waits behind the Filters button and opens above the
+   cards. */
+.category-listing { display: flex; flex-direction: column; gap: 1rem; min-width: 0; container-type: inline-size; }
+.results-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--ui-border); font-size: var(--ui-small); color: var(--ui-muted); }
+.results-controls, .sort-links { display: flex; align-items: center; gap: 0.75rem; }
+.results-controls:empty { display: none; }
+.facet-summary { margin: 0; }
+.facet-summary > a { color: var(--ui-accent); }
+.sort-links > a { color: inherit; text-decoration: none; }
+.sort-links > a:is(:hover, [aria-current]) { color: var(--ui-accent); }
+.sort-links > a[aria-current] { font-weight: 600; }
+.filter-toggle { padding: 0.375rem 0.625rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: inherit; font: inherit; cursor: pointer; }
+.filter-toggle[aria-expanded='true'] { border-color: var(--ui-accent); }
+.category-results { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.category-with-rail { display: flex; flex-direction: column; gap: 1.5rem; }
+.category-rail { display: none; flex-direction: column; gap: 1.25rem; order: -1; padding: var(--ui-pad); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); font-size: var(--ui-small); }
+[data-open] > .category-rail { display: flex; }
+@container (min-width: 768px) {
+  .filter-toggle { display: none; }
+  .category-with-rail { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; }
+  .category-rail { display: flex; order: 0; position: sticky; top: calc(var(--rail-top, 0px) + 1.5rem); max-height: calc(100dvh - var(--rail-top, 0px) - 3rem); overflow-y: auto; }
+}
+.facet-group { display: flex; flex-direction: column; gap: 0.125rem; }
+.facet-group-label { margin-bottom: 0.25rem; color: var(--ui-muted); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+.facet-option { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-inline: -0.375rem; padding: 0.25rem 0.375rem; border-radius: calc(var(--ui-radius) / 2); color: var(--ui-muted); text-decoration: none; transition: background-color 150ms, color 150ms; }
+.facet-option:is(:hover, [aria-current]) { background: var(--ui-surface-2); color: inherit; }
+.facet-option[aria-current] { font-weight: 600; }
+.facet-option-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facet-option-count { font-size: 0.75rem; font-variant-numeric: tabular-nums; opacity: 0.7; }
+.alpha-index { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+.alpha-index > .facet-group-label { flex-basis: 100%; margin-bottom: 0; }
+.alpha-letter { color: var(--ui-muted); text-decoration: none; }
+.alpha-letter:is(:hover, [aria-current]) { color: var(--ui-accent); }
+.alpha-letter[aria-current] { font-weight: 600; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 .testimonial { margin: 1.5rem 0; }
 .testimonial > blockquote { margin: 0 0 0.75rem; font-size: 1.125rem; }
@@ -633,6 +669,20 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 .link-grid-pills > a { padding: 0.375rem 0.75rem; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); font-size: var(--ui-small); color: inherit; text-decoration: none; transition: background 150ms, border-color 150ms, color 150ms; }
 .link-grid-pills > a:hover { background: var(--ui-surface-2); border-color: var(--ui-accent); color: var(--ui-accent); }
 
+/* `RevisionHistory`: a page's versions between rules, each one's facts
+   dot-separated as `.article-meta` separates an article's. */
+.revision-history { margin: 0; padding: 0; list-style: none; }
+.revision { display: flex; flex-direction: column; gap: 0.375rem; padding-block: 0.75rem; border-top: 1px solid var(--ui-border); }
+.revision-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 0; padding: 0; list-style: none; font-size: var(--ui-small); color: var(--ui-muted); }
+.revision-head > li { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.revision-head > li + li::before { content: '·'; }
+.revision-restore { padding: 0; border: 0; background: none; font: inherit; font-size: var(--ui-small); }
+.revision-restore:disabled { opacity: 0.5; cursor: default; }
+.revision-message { margin: 0; overflow-wrap: anywhere; }
+.revision-details { font-size: var(--ui-small); }
+.revision-details > summary { cursor: pointer; color: var(--ui-muted); }
+.revision-details[open] > summary { margin-bottom: 0.5rem; }
+.revision-error { margin: 0 0 0.75rem; color: var(--ui-down); }
 .revision-change-action { font-weight: 600; }
 .revision-change[data-action='added'] .revision-change-action { color: var(--ui-up); }
 .revision-change[data-action='removed'] .revision-change-action { color: var(--ui-down); }
@@ -979,7 +1029,7 @@ pre:hover > .code-copy-btn,
   --sort-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E");
 }
 
-/* ---- RevisionChanges ------------------------------------------------------
+/* ---- RevisionHistory's changes ------------------------------------------------------
    A list of changes rather than a bulleted one, each diff directly under its
    heading line. `del` and `ins` keep their browser defaults, a strike and an
    underline, so a diff still reads before a stylesheet colours it. */

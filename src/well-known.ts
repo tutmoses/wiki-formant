@@ -326,6 +326,8 @@ export interface WellKnownDocs {
   openapi?: unknown;
   /** The registry proof, `mcp-registry-auth`: a key, or a handler; defaults to the environment's key. Pass null to serve none. */
   registryAuth?: { publicKey?: string; keyType?: string } | (() => Response) | null;
+  /** `glama.json`: the claim token from the owner's Glama account, which proves to Glama that the MCP server listed on this domain is theirs. It names no person. */
+  glama?: string;
 }
 
 /**
@@ -350,6 +352,7 @@ export function wellKnownHandler(
     'mcp.json': docs.mcpManifest === undefined ? undefined : descriptorHandler(docs.mcpManifest),
     'openapi.json': docs.openapi === undefined ? undefined : descriptorHandler(docs.openapi),
     'mcp-registry-auth': registry ?? undefined,
+    'glama.json': docs.glama === undefined ? undefined : descriptorHandler({ $schema: 'https://glama.ai/mcp/schemas/connector.json', claim: docs.glama }),
   };
   return async (request, { params }) => {
     const { doc } = await params;

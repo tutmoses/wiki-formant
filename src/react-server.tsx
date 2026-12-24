@@ -2,14 +2,10 @@
 //
 // `react.tsx` carries `'use client'`, which is a module-level boundary: anything
 // exported from it is a client component in the consumer's tree, whether or not
-// it uses a hook. The facet bar and the breadcrumb trail are pure functions of
-// their props — every control is a link and the URL is the only state — so
-// putting them there would make server-rendered rows into hydrated ones for
-// nothing. Hence a second React subpath with no directive.
-//
-// This is also why `wiki-formant/taxonomy` exports a rows model
-// (`FacetControlGroup`) rather than a component: the rows cross the boundary,
-// and the bar here renders them.
+// it uses a hook. A category's filters and the breadcrumb trail are pure
+// functions of their props — every control is a link and the URL is the only
+// state — so putting them there would make server-rendered rows into hydrated
+// ones for nothing. Hence a second React subpath with no directive.
 //
 // Every link component arrives as a prop. This package has no `next` peer
 // dependency, so a rail or a facet row that reached for `next/link` would fall
@@ -18,7 +14,8 @@
 
 import { Fragment } from 'react';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
-import { Beacon, RailToggle, SidebarProvider, Toaster, WikiLinkPreview, type RailLink, type WikiLinkPreviewProps } from './react.js';
+import type { Listing, SortControl } from './category.js';
+import { Beacon, ListingFrame, RailToggle, SidebarProvider, Toaster, WikiLinkPreview, type RailLink, type RevisionRestore, type WikiLinkPreviewProps } from './react.js';
 import type { WikiNode } from './tree.js';
 import { SEE_ALSO_ID } from './headings.js';
 import { Covered, type CoverFn } from './banner.js';
@@ -30,7 +27,7 @@ import type { Control, FacetControlGroup, MetadataRow } from './taxonomy.js';
 import { safeLinkHref } from './validation.js';
 import { highlightRanges } from './highlight.js';
 import { isoDate } from './html.js';
-import { blockLocation, type BlockChange } from './revisions.js';
+import { blockLocation, changeSummary, type BlockChange } from './revisions.js';
 import type { HistoryChange } from './history.js';
 import type { MaintenanceQueue } from './queues.js';
 import { formatDay } from './freshness.js';
@@ -70,191 +67,114 @@ export type WikiLinkComponent = ComponentType<WikiLinkProps>;
  */
 export const Anchor: WikiLinkComponent = ({ prefetch: _, ...props }) => <a {...props} />;
 
-// ---- facet bar --------------------------------------------------------------
+// ---- category listing ---------------------------------------------------------
 
-/**
- * Class names differ per wiki and always will — unlike the rail's `wiki-rail__*`
- * tree, which is a shared convention, these are each design system's own words
- * for a chip and a row. Defaults are given so a consumer that shares them writes
- * nothing.
- *
- * Whether the bar is a chip row above the grid or a panel beside it is decided
- * here and nowhere else: the markup is the same, the stylesheet behind these
- * names lays it out.
- */
-export interface FacetBarClassNames {
-  root?: string;
-  /** Each facet's row, and the A–Z row unless `letterRow` is set. */
-  row?: string;
-  /** A row's heading: the facet's label, or `alphaLabel`. */
-  label?: string;
-  /** A facet option, and a letter unless `letterControl` is set. */
-  control?: string;
-  controlActive?: string;
-  /** Set it and each count is its own `<span>` with this class, not ` (n)` text. */
-  count?: string;
-  /**
-   * Set it and each control's text is its own `<span>` with this class, and a
-   * facet option carries its value as `title`: the hook for truncating a long
-   * value while its count stays in view, with the full value one hover away.
-   */
-  text?: string;
-  /**
-   * The A–Z row and its letters, which a panel draws as a block of glyphs
-   * while its facet options run full width. Each falls back to its shared key.
-   */
-  letterRow?: string;
-  letterControl?: string;
-  letterControlActive?: string;
-}
-
-export interface FacetBarProps {
-  link: WikiLinkComponent;
-  facets: FacetControlGroup[];
-  letters: Control[];
-  /** The label on the A–Z row. */
-  alphaLabel?: string;
-  /** Lead with the A–Z row: two lines against a facet block's twenty. */
-  alphaFirst?: boolean;
-  /**
-   * Where a letter's count goes. `'inline'` prints it like an option's;
-   * `'title'` keeps the letter a bare glyph and puts its count in the tooltip.
-   */
-  letterCounts?: 'inline' | 'title';
-  classNames?: FacetBarClassNames;
-  /** The landmark's accessible name. */
-  label?: string;
+/** The orders a listing can be read in, as `sortControls` or a listing's `sorts` gives them. */
+export function SortLinks({ sorts, link: Link = Anchor }: { sorts: readonly SortControl[]; link?: WikiLinkComponent }) {
+  if (!sorts.length) return null;
+  return (
+    <nav className="sort-links" aria-label="Sort">
+      {sorts.map(s => (
+        <Link key={s.label} href={s.href} aria-current={s.active ? 'true' : undefined}>
+          {s.label}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 const pagesPhrase = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
 
 /**
- * The section's second axis, as pressable chips.
- *
- * Each control arrives with its href already built through the one `href`
- * helper in `wiki-formant/taxonomy` — which is what stops a letter button from
- * dropping the active facets — and the A–Z row leads with the reset control.
+ * The listing's filters: the A–Z index, two lines against the facets' twenty,
+ * then each facet's options. Every control is a link, and its own off-switch.
  *
  * `aria-current`, not `aria-pressed`: a link is not a toggle button and does not
  * take that attribute.
  */
-export function FacetBar({
-  link: Link,
-  facets,
-  letters,
-  alphaLabel = 'A–Z',
-  alphaFirst = false,
-  letterCounts = 'inline',
-  classNames = {},
-  label: navLabel = 'Filter pages',
-}: FacetBarProps) {
-  if (!facets.length && !letters.length) return null;
-
-  const {
-    root = 'stack tight',
-    row = 'cluster',
-    label = 'form-label',
-    control = 'tag',
-    controlActive = 'tag tag-removable',
-    count,
-    text,
-    letterRow = row,
-    letterControl = control,
-    letterControlActive = controlActive,
-  } = classNames;
-
-  const chip = (
-    c: Control,
-    classes: { idle: string; active: string },
-    opts: { title?: string | undefined; showCount: boolean },
-  ) => (
-    <Link
-      key={c.value || 'all'}
-      href={c.href}
-      className={c.active ? classes.active : classes.idle}
-      aria-current={c.active ? 'true' : undefined}
-      {...(opts.title ? { title: opts.title } : {})}
-    >
-      {text ? <span className={text}>{c.label}</span> : c.label}
-      {opts.showCount && (count ? <span className={count}>{c.count}</span> : ` (${c.count})`)}
-    </Link>
-  );
-
-  const facetRows = facets.map(facet => (
-    <div key={facet.key} className={row}>
-      <span className={label}>{facet.label}</span>
-      {facet.options.map(o =>
-        chip(o, { idle: control, active: controlActive }, { title: text ? o.label : undefined, showCount: true }),
-      )}
-    </div>
-  ));
-
-  // The reset control leads the letters and says what it resets to.
-  const alphaRow = letters.length > 0 && (
-    <div key="alpha" className={letterRow}>
-      <span className={label}>{alphaLabel}</span>
-      {letters.map(l =>
-        chip(
-          l,
-          { idle: letterControl, active: letterControlActive },
-          {
-            title: l.reset ? `All ${l.count} pages` : letterCounts === 'title' ? pagesPhrase(l.count) : undefined,
-            showCount: letterCounts === 'inline',
-          },
-        ),
-      )}
-    </div>
-  );
-
-  // A landmark: every control in it narrows the list below, and a screen
+function FacetRail({ facets, letters, link: Link }: { facets: readonly FacetControlGroup[]; letters: readonly Control[]; link: WikiLinkComponent }) {
+  // A landmark: every control in it narrows the list beside it, and a screen
   // reader user skipping between regions should be able to land on it.
   return (
-    <nav className={root} aria-label={navLabel}>
-      {alphaFirst ? [alphaRow, ...facetRows] : [...facetRows, alphaRow]}
+    <nav className="category-rail" aria-label="Filter pages">
+      {letters.length > 0 && (
+        <div className="alpha-index">
+          <span className="facet-group-label">Index</span>
+          {letters.map(l => (
+            <Link key={l.value || 'all'} href={l.href} className="alpha-letter" title={l.reset ? `All ${pagesPhrase(l.count)}` : pagesPhrase(l.count)} aria-current={l.active ? 'true' : undefined}>
+              {l.label}
+            </Link>
+          ))}
+        </div>
+      )}
+      {facets.map(facet => (
+        <div key={facet.key} className="facet-group">
+          <span className="facet-group-label">{facet.label}</span>
+          {facet.options.map(o => (
+            <Link key={o.value} href={o.href} className="facet-option" title={o.label} aria-current={o.active ? 'true' : undefined}>
+              <span className="facet-option-text">{o.label}</span>
+              <span className="facet-option-count">{o.count}</span>
+            </Link>
+          ))}
+        </div>
+      ))}
     </nav>
   );
 }
 
-// ---- the line under the facet bar -------------------------------------------
-
-export interface FacetSummaryProps {
-  shown: number;
-  total: number;
-  /** The section, as a reader names it. */
+export interface CategoryListingProps {
+  /** `categoryView`'s `listing`, or `narrowPages`' answer; a category with no filters gives its pages and their total alone. */
+  listing: Pick<Listing, 'total'> & { pages: readonly unknown[] } & Partial<Omit<Listing, 'total' | 'pages'>>;
+  /** The category, as a reader names it. */
   name: string;
-  /** The un-narrowed section. Pass it exactly when a facet or letter is active. */
-  clearHref?: string;
   link?: WikiLinkComponent;
+  /** The pages, as the site's own cards. */
+  children?: ReactNode;
 }
 
 /**
- * How much of the section the reader is looking at, and the way back to all of
- * it: the count, a Clear link, and a filtered-empty state.
+ * The pages in a category: how many of them the reader is looking at, the way
+ * back to all of them and the sort, over the site's cards beside the filters.
+ *
+ * The heading is for an outline and a screen reader, since a card's title is an
+ * h3 and would otherwise nest under whatever h2 the prose above ended on; the
+ * count beneath it names the category on screen.
  */
-export function FacetSummary({ shown, total, name, clearHref, link: Link = Anchor }: FacetSummaryProps) {
-  const clear = clearHref ? (
-    <>
-      {' '}
-      <Link href={clearHref} className="facet-summary-clear">
-        Clear filters
-      </Link>
-    </>
-  ) : null;
-  if (total === 0) return <p className="facet-summary">This section has no pages yet.</p>;
-  if (shown === 0) return <p className="facet-summary">No pages match these filters.{clear}</p>;
+export function CategoryListing({ listing, name, link = Anchor, children }: CategoryListingProps) {
+  const { total, pages, narrowed = 0, facets = [], letters = [], sorts = [], clearHref } = listing;
+  const Link = link;
   return (
-    <p className="facet-summary">
-      {shown === total ? (
-        <>
-          The following <strong>{total}</strong> {total === 1 ? 'page is' : 'pages are'} in {name}.
-        </>
-      ) : (
-        <>
-          Showing <strong>{shown}</strong> of {total} pages in {name}.
-        </>
-      )}
-      {clear}
-    </p>
+    <ListingFrame
+      narrowed={narrowed}
+      summary={
+        <p className="facet-summary">
+          {total === 0 ? (
+            'This section has no pages yet.'
+          ) : pages.length === 0 ? (
+            'No pages match these filters.'
+          ) : pages.length === total ? (
+            <>
+              The following <strong>{total}</strong> {total === 1 ? 'page is' : 'pages are'} in {name}.
+            </>
+          ) : (
+            <>
+              Showing <strong>{pages.length}</strong> of {total} pages in {name}.
+            </>
+          )}
+          {clearHref && (
+            <>
+              {' '}
+              <Link href={clearHref}>Clear filters</Link>
+            </>
+          )}
+        </p>
+      }
+      sorts={sorts.length > 0 && <SortLinks sorts={sorts} link={link} />}
+      rail={(facets.length > 0 || letters.length > 0) && <FacetRail facets={facets} letters={letters} link={link} />}
+    >
+      <h2 className="sr-only">{name}</h2>
+      {children}
+    </ListingFrame>
   );
 }
 
@@ -731,21 +651,12 @@ const ACTION_LABEL: Record<BlockChange['action'], string> = {
   moved: 'Moved',
 };
 
-export interface RevisionChangesProps {
-  /** One revision's changes, from `historyChanges` or `withChanges` in `wiki-formant/history`. */
-  changes: readonly HistoryChange[];
-  /** What a block type is called where a reader sees it, such as the editor's label. Defaults to the type. */
-  label?: (type: string) => string;
-}
-
 /**
  * What one revision changed, block by block, each prose leaf with its text
  * diff. Struck and added text are `<del>` and `<ins>`, which a screen reader
- * announces as such; their colours, and the action's, keyed on `data-action`,
- * are the importing stylesheet's.
+ * announces as such; an action's colour is keyed on `data-action`.
  */
-export function RevisionChanges({ changes, label = type => type }: RevisionChangesProps) {
-  if (!changes.length) return null;
+export function RevisionChanges({ changes, label = type => type }: { changes: readonly HistoryChange[]; label?: (type: string) => string }) {
   return (
     <ul className="revision-changes">
       {changes.map((c, i) => (
@@ -762,6 +673,75 @@ export function RevisionChanges({ changes, label = type => type }: RevisionChang
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One row of a history: a revision, and its `changes` from `withChanges` in `wiki-formant/history`. */
+export interface HistoryRevision {
+  id: string;
+  version: string;
+  changeType: string;
+  createdAt: Date | string;
+  message?: string | null;
+  changes: readonly HistoryChange[];
+}
+
+export interface RevisionHistoryProps<R extends HistoryRevision> {
+  /** Newest first, as the store's `history` answers them. */
+  revisions: readonly R[];
+  /** What a block type is called where a reader sees it, such as the editor's label. Defaults to the type. */
+  label?: (type: string) => string;
+  author?: (revision: R) => ReactNode;
+  /** The page was deleted, so its newest revision is not the current one and is restored like any other. */
+  deleted?: boolean;
+  /** `useRevisionRestore`'s answer, for a reader who may restore; without it no row offers to. */
+  restore?: RevisionRestore<string> | undefined;
+  /** An editor is saving, so no restore may start. */
+  locked?: boolean;
+}
+
+/**
+ * Every version of a page, newest first: when, how big a change, who, and what
+ * the editor said of it, opening on the blocks and words it changed. A message
+ * left blank was stored as the counted summary, so it is not said twice.
+ */
+export function RevisionHistory<R extends HistoryRevision>({ revisions, label = type => type, author, deleted = false, restore, locked = false }: RevisionHistoryProps<R>) {
+  if (!revisions.length) return <EmptyState title="No revisions yet." />;
+  return (
+    <>
+      {restore?.error && <p className="revision-error" role="alert">{restore.error}</p>}
+      <ol className="revision-history">
+        {revisions.map((r, i) => {
+          const current = i === 0 && !deleted;
+          const summary = changeSummary({ changes: r.changes, titleChanged: false });
+          const by = author?.(r);
+          return (
+            <li key={r.id} className="revision">
+              <div className="spread">
+                <ul className="revision-head">
+                  <li><strong>v{r.version}</strong>{current && ' (current)'}</li>
+                  <li><time dateTime={new Date(r.createdAt).toISOString()} title={formatDay(r.createdAt, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}>{formatDay(r.createdAt)}</time></li>
+                  <li>{r.changeType}</li>
+                  {by && <li>{by}</li>}
+                </ul>
+                {restore && !current && (
+                  <button type="button" className="link revision-restore" disabled={locked || restore.busyId !== null} onClick={() => restore.restore(r.id, `v${r.version}`)} aria-label={`Restore v${r.version}`}>
+                    {restore.busyId === r.id ? 'Restoring…' : 'Restore'}
+                  </button>
+                )}
+              </div>
+              {r.message && r.message !== summary && <p className="revision-message">{r.message}</p>}
+              {r.changes.length > 0 && (
+                <details className="revision-details">
+                  <summary>{summary}</summary>
+                  <RevisionChanges changes={r.changes} label={label} />
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 
