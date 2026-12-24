@@ -441,8 +441,8 @@ html[data-sidebar='closed'] .wiki-sidebar { width: 0; }
   --ui-down: var(--color-error, currentColor);
 }
 
-/* A panel: the infobox, a section card, a stat card, a chart. */
-.infobox, .section-card, .chart {
+/* A panel: the infobox, a chart. */
+.infobox, .chart {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
@@ -533,9 +533,6 @@ a.wiki-cat__head:hover .wiki-cat__title { color: var(--ui-accent); }
 :is(.see-also-item, .wiki-card, .link-grid-pills > a):has(> .wiki-cover) { padding: 0; overflow: hidden; }
 .see-also-item:has(> .wiki-cover) > .see-also-detail { padding: 0 0.75rem 0.75rem; }
 .wiki-card--thumb > .wiki-card__body { display: flex; flex-direction: column; gap: 0.5rem; padding: var(--ui-pad); }
-
-.section-card { display: flex; flex-direction: column; gap: 0.5rem; padding: var(--ui-pad); transition: border-color 150ms; }
-.section-card:hover { border-color: var(--ui-accent); }
 
 .page-refs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; overflow: hidden; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
 .page-refs > li + li { border-top: 1px solid var(--ui-border); }
