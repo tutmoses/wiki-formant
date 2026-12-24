@@ -74,6 +74,8 @@ const country = (code: string) => {
   }
 };
 const NAMES: Record<keyof StatsFilter, string> = { segment: 'Segment', page: 'Page', entry: 'Entry page', source: 'Source', country: 'Country', device: 'Device' };
+/** The segments as the switch names them; no segment is everyone who did something. */
+const SEGMENTS: Record<(typeof STATS_SEGMENTS)[number], string> = { engaged: 'Engaged', inactive: 'No activity', agents: 'Agents', all: 'All' };
 const DAY_MS = 86_400_000;
 
 function StatsList({
@@ -126,7 +128,7 @@ function StatsList({
 
 /**
  * A site's own analytics on one page: the headline figures against the window
- * before, for people, engaged people, agents or all of them as the segment switch picks,
+ * before, for people, engaged people, visitors who did nothing, agents, or people and agents together, as the segment switch picks,
  * whichever of them is chosen per day, and every ranked list the
  * digest carries, each row a link that narrows the page to it, and what agents
  * reported through `send_feedback`. Lists with nothing in them are left out,
@@ -168,7 +170,7 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
       <div role="group" aria-label="Segment">
         {([undefined, ...STATS_SEGMENTS] as const).map(s => (
           <Link key={s ?? ''} href={at({ ...filter, segment: s })} aria-current={s === filter.segment ? 'page' : undefined} prefetch={false}>
-            {s ? s[0]!.toUpperCase() + s.slice(1) : 'People'}
+            {s ? SEGMENTS[s] : 'People'}
           </Link>
         ))}
       </div>
