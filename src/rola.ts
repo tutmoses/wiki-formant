@@ -17,6 +17,7 @@
 
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
 import { Rola } from '@radixdlt/rola';
+import { issueChallenge, spendChallenge, type ChallengeStore } from './challenges.js';
 import { McpToolError, type McpTool } from './mcp.js';
 import { HttpError, SIGN_IN_UNAVAILABLE } from './http.js';
 import { retryMessage, sharedLimitClient, type SharedRateLimitOptions } from './rate-limit.js';
@@ -30,14 +31,6 @@ export interface SignedChallenge {
     signature: string;
     curve: 'curve25519' | 'secp256k1';
   };
-}
-
-/** What `prisma.challenge` already is, narrowed to the two calls this makes. */
-export interface ChallengeStore {
-  create(args: { data: { challenge: string; expiresAt: Date } }): Promise<unknown>;
-  deleteMany(args: {
-    where: { challenge?: string; expiresAt: { lt: Date } | { gt: Date } };
-  }): Promise<{ count: number }>;
 }
 
 export interface RolaOptions {
@@ -69,25 +62,12 @@ export function createRola({ challenges, challengeTtlSec = 300, ...identity }: R
   return {
     async generateChallenge() {
       const challenge = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const expiresAt = new Date(Date.now() + challengeTtlSec * 1000);
-      await challenges.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-      await challenges.create({ data: { challenge, expiresAt } });
-      return { challenge, expiresAt };
+      return { challenge, expiresAt: await issueChallenge(challenges, challenge, challengeTtlSec) };
     },
 
     async verifySignedChallenge(signed) {
       try {
-        // Anything but a string is a filter, not a challenge: an absent one
-        // matches every row, so one bad request would spend every pending
-        // sign-in's challenge.
-        if (typeof signed?.challenge !== 'string' || typeof signed.address !== 'string') {
-          return { isValid: false, error: 'Invalid or expired challenge' };
-        }
-        const { count } = await challenges.deleteMany({
-          where: { challenge: signed.challenge, expiresAt: { gt: new Date() } },
-        });
-        if (count !== 1) {
-          console.error('ROLA: challenge invalid or expired', `${signed.challenge.slice(0, 16)}...`);
+        if (typeof signed?.address !== 'string' || !(await spendChallenge(challenges, signed.challenge))) {
           return { isValid: false, error: 'Invalid or expired challenge' };
         }
         // A persona proof names no account, and the session belongs to the
