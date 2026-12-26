@@ -1,15 +1,16 @@
-// crawlers.ts — one roster of AI crawler tokens, for both surfaces that need it.
+// crawlers.ts — one roster of AI crawler tokens, for every surface that needs it.
 //
-// The proxy counts an "AI Bot Visit" by user-agent substring, and `robots.ts`
-// gives each agent its own group. Both read this one roster. The proxy also
-// counts any agent reading the machine surface, roster or not.
+// The proxy counts an "AI Bot Visit" by user-agent substring, `robots.ts` gives
+// each agent its own group, and `next.config.ts` holds a streamed `<head>` for
+// them (`AI_FETCHERS`). All read this one roster. The proxy also counts any
+// agent reading the machine surface, roster or not.
 //
-// One difference between the two uses is deliberate. `Applebot-Extended`
+// One difference between the uses is deliberate. `Applebot-Extended`
 // never fetches a page: it is a robots.txt-only token that Applebot consults
 // before using already-crawled data for AI, so counting it would count nothing.
 // That belongs in robots and not in the matcher, and it is declared here.
 //
-// Every other token appears in both, because a crawler obeys only its
+// Every other token appears in all, because a crawler obeys only its
 // most-specific matching group: an agent with no group of its own falls through
 // to `*` and is granted whatever that grants.
 
@@ -60,6 +61,13 @@ const AI_CRAWLERS: readonly AiCrawler[] = [
   { token: 'DuckAssistBot', label: 'DuckAssistBot', fetches: true },
   { token: 'Applebot-Extended', label: 'AppleExtended', fetches: false },
 ];
+
+/**
+ * The tokens of the crawlers that fetch pages, to match in a user agent: what
+ * an app that streams its metadata adds to Next's `htmlLimitedBots`, so an AI
+ * crawler finds the `<title>` in `<head>`.
+ */
+export const AI_FETCHERS: readonly string[] = AI_CRAWLERS.filter(c => c.fetches).map(c => c.token);
 
 /** The event label for a user agent, or null when it is not a known crawler. @internal */
 function detectAiBot(userAgent: string | null | undefined): string | null {

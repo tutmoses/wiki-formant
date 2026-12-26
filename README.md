@@ -609,13 +609,14 @@ export const SPEC = openApiDocument({ title, version, description, license, site
 
 ## AI crawlers
 
-`wiki-formant/crawlers`: one roster of AI crawlers, for the proxy that counts them and the robots.txt that addresses them.
+`wiki-formant/crawlers`: one roster of AI crawlers, for the proxy that counts them, the robots.txt that addresses them and the `htmlLimitedBots` of an app that streams its metadata.
 
 ```ts
-import { trackAiBot, crawlerRules } from 'wiki-formant/crawlers';
+import { AI_FETCHERS, trackAiBot, crawlerRules } from 'wiki-formant/crawlers';
 
 trackAiBot(request, event, () => import('@/lib/track'));   // in proxy.ts
 const rules = crawlerRules({ allow: '/', disallow, aiAllow });
+const htmlLimitedBots = new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|${AI_FETCHERS.join('|')}`, 'i');   // in next.config.ts
 ```
 
 - Every agent group allows the agent surface (the MCP endpoint, `mcpPath`, by default `/api/mcp`; `/llms.txt`, `/openapi.json`, `/.well-known/`); `aiAllow` adds the origin's own.
