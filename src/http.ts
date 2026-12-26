@@ -147,9 +147,10 @@ export function markdownHeaders(
 /**
  * A page's markdown twin under validators of its own, or the 304 instead.
  *
- * `seed` is the page's revision (its id, version and dates); `render` runs only
- * when the client's copy is stale, so a recrawl of an unchanged page costs no
- * block resolve. The URL negotiates by Accept, so both answers carry `Vary`.
+ * `seed` is the twin's own text: a page list or a feed changes with no save of
+ * the page that holds it, so a seed off its row would answer 304 to a stale
+ * copy. Such a page leaves `updated` out, since it could only date the save.
+ * The URL negotiates by Accept, so both answers carry `Vary`.
  * `headers` takes the mount's cache tags and, where its edge window is not the
  * default hour, its `Cache-Control`.
  */

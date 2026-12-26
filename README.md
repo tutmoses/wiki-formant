@@ -216,18 +216,19 @@ export const OPTIONS = () => mcpOptions();
 import { htmlToMarkdown, markdownDocument } from 'wiki-formant/markdown';
 import { markdownResponse, cacheTagHeaders } from 'wiki-formant/http';
 
-// Rendered only when the client's copy is stale.
+const text = markdownDocument(
+  { title: page.title, url, updated: page.updatedAt, lastVerified: page.lastVerifiedAt, license },
+  blocksToMarkdown(await resolveBlocks(page.content)),
+);
 return markdownResponse(
   request,
-  { seed: [page.id, page.version, page.updatedAt], updated: page.updatedAt, headers: cacheTagHeaders(pageTag(path)) },
-  () => markdownDocument(
-    { title: page.title, url, updated: page.updatedAt, lastVerified: page.lastVerifiedAt, license },
-    blocksToMarkdown(page.content),
-  ),
+  { seed: [text], updated: isLive(page.content) ? null : page.updatedAt, headers: cacheTagHeaders(pageTag(path)) },
+  () => text,
 );
 ```
 
 - Tables convert first, ordered lists number per list, cell pipes are escaped, and a headerless table gets a header.
+- Seed a twin with its text, never its row: a page list, a feed and an `events` block change with no save of the page that holds them, and a row's version and dates would answer 304 to a stale copy. A page holding one (`isLive` above, the app's own check) sends no `updated`, since that could only date its save.
 - `markdownResponse` is for a twin of an HTML page, which it marks `noindex`; a document with no HTML page (AGENTS.md) takes `markdownHeaders`.
 - `cacheTagHeaders(tags)` with the tags the save path revalidates, or the CDN holds a route handler's twin past every save. The same goes for `llms.txt`, a search index and a sitemap.
 - Next drops a rewrite destination's query string, so a twin rewrite carries the `.md` extension through to its destination.
