@@ -274,9 +274,10 @@ export default withWikiDefaults({ async redirects() { /* … */ } } satisfies Ne
 
 - The security headers on every route, `csp` enforced in production only (Next's dev runtime is inline and `eval`); an origin with a per-request nonce passes none.
 - `/openapi.json` rewritten to `/.well-known/openapi.json` first in `beforeFiles`, merged with the app's own `rewrites()` in either form.
-- AVIF before WebP, `turbopackFileSystemCacheForBuild: false` (Vercel restores a stale build cache), and `distDir` from `STUDIO_DIST_DIR` for radix-studio's second dev server.
+- `turbopackFileSystemCacheForBuild: false` (Vercel restores a stale build cache), `agentUpgrade: false`, `poweredByHeader: false`, and `distDir` from `STUDIO_DIST_DIR` for radix-studio's second dev server.
+- For the image optimiser: AVIF before WebP, `deviceSizes` 640, 1080 and 1920, `imageSizes` 96, 256 and 384, and a month in its cache, since every width is a billed transformation; and the project's own Blob store in `remotePatterns`, ahead of the hosts the app adds. `blobStoreHost()` is that store's host, from `BLOB_STORE_ID`.
 
-What the app sets wins, and its `headers()` follow these. `contentSecurityPolicy` starts from the shared base and each directive passed replaces its default; an empty list drops one. The default `frame-src` is `DEFAULT_IFRAME_HOSTS`, the sanitiser's default `iframeHosts`, so an embed that clears one clears the other; a site with its own hosts passes the same list to both.
+What else the app sets wins, and its `headers()` follow these. `contentSecurityPolicy` starts from the shared base and each directive passed replaces its default; an empty list drops one. The default `frame-src` is `DEFAULT_IFRAME_HOSTS`, the sanitiser's default `iframeHosts`, so an embed that clears one clears the other; a site with its own hosts passes the same list to both.
 
 ## Pagination, versioning and rate limits
 

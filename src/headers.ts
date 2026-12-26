@@ -107,11 +107,22 @@ function securityHeaders(csp?: string | null): HeaderEntry[] {
   ];
 }
 
+/**
+ * The host this project's Blob store serves public files from: its id,
+ * lowercased, so store_AbC… serves from abc….public.blob.vercel-storage.com.
+ * Null where `BLOB_STORE_ID` is unset.
+ */
+export function blobStoreHost(): string | null {
+  const id = process.env.BLOB_STORE_ID?.replace(/^store_/, '').toLowerCase();
+  return id ? `${id}.public.blob.vercel-storage.com` : null;
+}
+
 /** The parts of a Next config `withWikiDefaults` fills in. */
 interface WikiNextConfig {
   distDir?: string;
+  poweredByHeader?: boolean;
   experimental?: object;
-  images?: object;
+  images?: object & { remotePatterns?: readonly unknown[] };
   headers?: () => Promise<unknown[]> | unknown[];
   rewrites?: () => Promise<WikiRewrites> | WikiRewrites;
 }
@@ -131,24 +142,39 @@ const OPENAPI_REWRITE = { source: '/openapi.json', destination: '/.well-known/op
  * - `turbopackFileSystemCacheForBuild: false`. Next 16.3 turns Turbopack's
  *   build cache on and Vercel restores it from the last deployment, which can
  *   ship a stale stylesheet.
- * - AVIF before WebP from the image optimiser.
+ * - `agentUpgrade: false`, so `next dev` writes no upgrade block into AGENTS.md,
+ *   and no `x-powered-by`, which only names the stack.
+ * - AVIF before WebP from the image optimiser, three widths per kind and a month
+ *   in its cache: each width a srcset names is its own billed transformation
+ *   and cache write. It suits a picture whose address changes with its content.
+ * - The optimiser fetches from the project's own Blob store, `blobStoreHost()`,
+ *   and from the `remotePatterns` the app adds.
  * - `securityHeaders` on every route, with `csp` enforced in production only:
  *   Next's dev runtime is inline and `eval`. An origin that sets its policy
  *   per request (a nonce) passes none.
  * - `/openapi.json` rewritten to `/.well-known/openapi.json` ahead of the file
  *   system, so the spec answers at both paths S10 publishes it at.
  *
- * Anything the app sets wins, and its own `headers()` follow these; its
+ * Anything else the app sets wins, and its own `headers()` follow these; its
  * `rewrites()`, in either form, keep their phases with this one first in
  * `beforeFiles`. Pass `NextConfig` as `T` so the object is typed as Next's own
  * config.
  */
 export function withWikiDefaults<T extends WikiNextConfig>(config: T, { csp }: { csp?: string } = {}): T {
+  const store = blobStoreHost();
   return {
     ...(process.env.STUDIO_DIST_DIR ? { distDir: process.env.STUDIO_DIST_DIR } : {}),
+    poweredByHeader: false,
     ...config,
-    experimental: { turbopackFileSystemCacheForBuild: false, ...config.experimental },
-    images: { formats: ['image/avif', 'image/webp'], ...config.images },
+    experimental: { turbopackFileSystemCacheForBuild: false, agentUpgrade: false, ...config.experimental },
+    images: {
+      formats: ['image/avif', 'image/webp'],
+      deviceSizes: [640, 1080, 1920],
+      imageSizes: [96, 256, 384],
+      minimumCacheTTL: 31 * 24 * 60 * 60,
+      ...config.images,
+      remotePatterns: [...(store ? [{ protocol: 'https', hostname: store }] : []), ...(config.images?.remotePatterns ?? [])],
+    },
     async headers() {
       return [
         { source: '/:path*', headers: securityHeaders(process.env.NODE_ENV === 'production' ? csp : null) },
