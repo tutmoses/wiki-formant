@@ -11,7 +11,7 @@
 
 import type { Sql } from './analytics.js';
 import type { BlockGroup, DiffBlock } from './revisions.js';
-import { computeRevisionDiff } from './revisions.js';
+import { computeRevisionDiff, sameValue } from './revisions.js';
 import { bump, type ChangeType } from './versioning.js';
 import { withChanges, type HistoryChange } from './history.js';
 import { proseSql, escapeLikeTerm, fullTextQuery, correctQuery, HEADLINE_OPTIONS, FTS_RANK_NORMALIZATION } from './search.js';
@@ -436,8 +436,10 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
   /**
    * Create or update a page, writing a revision whenever its title or blocks
    * changed. The bump is the diff's (`major` for structure, `minor` for prose)
-   * unless `change` overrides it; a metadata-only save with no `change` moves no
-   * version and writes no revision, the way an infobox fix has always behaved.
+   * unless `change` overrides it. A save that changes the metadata alone is a
+   * `patch`: metadata is replaced whole, so without a version of its own the
+   * next writer's `baseVersion` would pass and quietly put the old values back.
+   * One that changes nothing moves no version and writes no revision.
    */
   const save = async (input: SaveInput<B>): Promise<SaveResult<B>> => {
     const existing = await get(input.tagPath, input.slug);
@@ -462,7 +464,9 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
       newTitle: title,
       containers: o.containers,
     });
-    const changeType: ChangeType = input.change ?? diff.changeType;
+    const details = diff.changeType === 'none' && input.metadata !== undefined && !sameValue(input.metadata, existing.metadata);
+    const changeType: ChangeType = input.change ?? (details ? 'patch' : diff.changeType);
+    const summary = details ? 'details updated' : diff.summary;
     const version = changeType === 'none' ? existing.version : bump(existing.version, changeType);
 
     const page = await one<WikiPageRow<B>>(
@@ -479,7 +483,7 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
        SELECT * FROM up`,
       existing.id, existing.version, title, slug, JSON.stringify(content),
       input.metadata === undefined ? null : JSON.stringify(input.metadata),
-      version, input.verified === true, changeType, input.message ?? diff.summary, input.authorId ?? null,
+      version, input.verified === true, changeType, input.message ?? summary, input.authorId ?? null,
     ).catch(async err => {
       // A page that took the slug after the check above fails the unique index.
       // Asked again rather than read off the error, whose shape is the driver's.
@@ -487,7 +491,7 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
       throw err;
     });
     if (!page) throw conflict('stale', 'This page was saved by someone else while this edit was being written. Reload it and apply the edit again.');
-    return { page, created: false, changeType, summary: diff.summary };
+    return { page, created: false, changeType, summary };
   };
 
   /** Put a page back as a revision had it, as a major change of its own. */
