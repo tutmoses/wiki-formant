@@ -19,7 +19,7 @@ import TiptapYoutube from '@tiptap/extension-youtube';
 import TiptapCodeBlock from '@tiptap/extension-code-block';
 import { onTweetResize, tweetEmbedSrc } from './dom.js';
 import { DEFAULT_IFRAME_HOSTS } from './headers.js';
-import { isShortMapUrl, MAP_RESOLVING, resolveMapUrl as resolveMapRoute, settleMapEmbed, toMapEmbedUrl } from './maps.js';
+import { caretAfterEmbed, isShortMapUrl, MAP_RESOLVING, resolveMapUrl as resolveMapRoute, settleMapEmbed, toMapEmbedUrl } from './maps.js';
 import { useClickOutside } from './react.js';
 import { cx } from './html.js';
 import { slugifyHeading, uniqueHeadingId } from './headings.js';
@@ -81,7 +81,7 @@ const YouTube = TiptapYoutube.extend({
       {
         find: /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]+)[^\s]*/g,
         handler: ({ match, chain, range }) => {
-          if (match[0]) chain().deleteRange(range).setYoutubeVideo({ src: match[0] }).run();
+          if (match[0]) chain().deleteRange(range).setYoutubeVideo({ src: match[0] }).command(caretAfterEmbed).run();
         },
       },
     ];
@@ -162,6 +162,7 @@ const TwitterEmbed = TiptapNode.create({
             chain()
               .deleteRange(range)
               .insertContent({ type: 'twitterEmbed', attrs: { tweetId, url: match[0] } })
+              .command(caretAfterEmbed)
               .run();
         },
       },
@@ -230,13 +231,14 @@ function createMapEmbed({ resolveMapUrl }: MapEmbedOptions) {
         const url = match[0];
         const src = toMapEmbedUrl(url);
         if (src) {
-          chain().deleteRange(range).insertContent({ type: 'mapEmbed', attrs: { src, url } }).run();
+          chain().deleteRange(range).insertContent({ type: 'mapEmbed', attrs: { src, url } }).command(caretAfterEmbed).run();
           return;
         }
         if (isShortMapUrl(url)) {
           chain()
             .deleteRange(range)
             .insertContent({ type: 'mapEmbed', attrs: { src: MAP_RESOLVING, url } })
+            .command(caretAfterEmbed)
             .run();
           settleMapEmbed(ext.editor, url, resolveMapUrl);
         }

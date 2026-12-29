@@ -3,7 +3,7 @@
 // Pure string work over Google and Apple Maps URL shapes. The shortener hop at
 // the bottom is the one part that makes a request.
 
-import type { Editor } from '@tiptap/core';
+import type { Command, Editor } from '@tiptap/core';
 
 export interface MapCoords {
   lat: number;
@@ -178,6 +178,21 @@ export async function resolveMapUrl(url: string, endpoint = '/api/resolve-map'):
   }
 }
 
+/**
+ * Ends every embed's insertion: the caret goes on after it, in the text that
+ * follows or a new paragraph where none does. Inserted alone, an embed is left
+ * selected, and the next keystroke replaces it. Here because the paste rules
+ * and the embed dialog both load this module and not each other's.
+ *
+ * @internal
+ */
+export const caretAfterEmbed: Command = ({ tr, state, commands, dispatch }) => {
+  if (!dispatch) return true;
+  const { pos, nodeAfter } = tr.selection.$to;
+  if (!nodeAfter?.isTextblock) tr.insert(pos, state.schema.nodes.paragraph!.create());
+  return commands.setTextSelection(pos + 1);
+};
+
 /** The `src` a shortened map link's node wears while its redirect is followed. */
 export const MAP_RESOLVING = 'about:blank';
 
@@ -186,7 +201,8 @@ export const MAP_RESOLVING = 'about:blank';
  * redirect resolves, or, when it cannot (a dead link, a rate limit, a dropped
  * request), the pasted link itself as text, so a blank frame is never left to
  * be saved. The node is re-found by its `url`, never a captured position: the
- * document stays editable throughout the hop.
+ * document stays editable throughout the hop, and the selection is left where
+ * the author has it by then.
  */
 export function settleMapEmbed(editor: Editor, url: string, resolve: (url: string) => Promise<string | null>): void {
   void resolve(url)
@@ -205,13 +221,16 @@ export function settleMapEmbed(editor: Editor, url: string, resolve: (url: strin
       if (!found) return;
       const { pos, size } = found as { pos: number; size: number };
       if (src) {
-        editor.chain().setNodeSelection(pos).updateAttributes('mapEmbed', { src }).run();
+        editor.commands.command(({ tr }) => {
+          tr.setNodeAttribute(pos, 'src', src);
+          return true;
+        });
         return;
       }
       const marks = editor.schema.marks.link ? [{ type: 'link', attrs: { href: url } }] : [];
       editor
         .chain()
-        .insertContentAt({ from: pos, to: pos + size }, { type: 'paragraph', content: [{ type: 'text', text: url, marks }] })
+        .insertContentAt({ from: pos, to: pos + size }, { type: 'paragraph', content: [{ type: 'text', text: url, marks }] }, { updateSelection: false })
         .run();
     });
 }

@@ -31,7 +31,7 @@ import { Placeholder } from '@tiptap/extensions';
 import { useEditor } from '@tiptap/react';
 import { Editor as TiptapEditor, Node as TiptapNode, type AnyExtension, type Editor } from '@tiptap/core';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { isShortMapUrl, MAP_RESOLVING, settleMapEmbed, toMapEmbedUrl } from './maps.js';
+import { caretAfterEmbed, isShortMapUrl, MAP_RESOLVING, settleMapEmbed, toMapEmbedUrl } from './maps.js';
 import { cx } from './html.js';
 
 /**
@@ -205,29 +205,29 @@ function insertEmbed(
 ): void {
   const yt = url.match(YOUTUBE);
   if (yt) {
-    editor.chain().focus().setYoutubeVideo({ src: url }).run();
+    editor.chain().focus().setYoutubeVideo({ src: url }).command(caretAfterEmbed).run();
     return;
   }
 
   const tw = url.match(TWEET);
   if (tw) {
-    editor.chain().focus().insertContent({ type: 'twitterEmbed', attrs: { tweetId: tw[1], url } }).run();
+    editor.chain().focus().insertContent({ type: 'twitterEmbed', attrs: { tweetId: tw[1], url } }).command(caretAfterEmbed).run();
     return;
   }
 
   const mapSrc = toMapEmbedUrl(url);
   if (mapSrc) {
-    editor.chain().focus().insertContent({ type: 'mapEmbed', attrs: { src: mapSrc, url } }).run();
+    editor.chain().focus().insertContent({ type: 'mapEmbed', attrs: { src: mapSrc, url } }).command(caretAfterEmbed).run();
     return;
   }
 
   if (isShortMapUrl(url)) {
-    editor.chain().focus().insertContent({ type: 'mapEmbed', attrs: { src: MAP_RESOLVING, url } }).run();
+    editor.chain().focus().insertContent({ type: 'mapEmbed', attrs: { src: MAP_RESOLVING, url } }).command(caretAfterEmbed).run();
     settleMapEmbed(editor, url, resolveMapUrl);
     return;
   }
 
-  editor.chain().focus().insertContent({ type: 'iframe', attrs: { src: url } }).run();
+  editor.chain().focus().insertContent({ type: 'iframe', attrs: { src: url } }).command(caretAfterEmbed).run();
 }
 
 /** The table controls, shown only while the selection is inside a table. */
