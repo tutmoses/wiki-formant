@@ -612,7 +612,8 @@ export async function digest(
    * it inside five minutes: only where the reader stopped counts. Any of their
    * later queries may be the one, not only the next: fast typing is recorded out
    * of order, by up to the two seconds allowed here. So is a single character,
-   * and `SEARCH_TEMPLATE`. `unless` drops events whose props hold it.
+   * one with no letter or digit in it (a scanner's `*'`), and `SEARCH_TEMPLATE`.
+   * `unless` drops events whose props hold it.
    */
   const queries = (g: Gap, unless?: Record<string, string>) => {
     const prop = $(g.prop);
@@ -621,7 +622,7 @@ export async function digest(
         SELECT props, visitor, at, props->>${prop} AS query
         FROM e WHERE name = ${event} AND NOT ${ours()} AND NOT coalesce(props->>'ua', '') ILIKE ANY(${probes}::text[])
       ) s
-      WHERE props @> ${$(JSON.stringify(g.where ?? {}))}::jsonb AND char_length(query) > 1 AND strpos(query, ${$(SEARCH_TEMPLATE)}) = 0
+      WHERE props @> ${$(JSON.stringify(g.where ?? {}))}::jsonb AND char_length(query) > 1 AND query ~ '[[:alnum:]]' AND strpos(query, ${$(SEARCH_TEMPLATE)}) = 0
         ${unless ? `AND NOT props @> ${$(JSON.stringify(unless))}::jsonb` : ''}
         AND NOT EXISTS (
           SELECT FROM e typed WHERE typed.visitor = s.visitor AND typed.name = ${event}
