@@ -14,7 +14,7 @@
 // redraws in place. None is prefetched: each is a digest query.
 
 import type { CSSProperties, ReactNode } from 'react';
-import { STATS_FILTERS, STATS_SEGMENTS, count, type Digest, type StatsFilter } from './analytics.js';
+import { ACTIVITIES, STATS_FILTERS, STATS_SEGMENTS, count, type Digest, type StatsFilter } from './analytics.js';
 import type { PasskeyGate } from './passkey.js';
 import { Anchor, type WikiLinkComponent } from './react-server.js';
 import { PasskeyButton, PasskeySignOut, StatsFigures } from './stats-figures.js';
@@ -74,8 +74,8 @@ const country = (code: string) => {
   }
 };
 const NAMES: Record<keyof StatsFilter, string> = { segment: 'Segment', page: 'Page', entry: 'Entry page', source: 'Source', country: 'Country', device: 'Device' };
-/** The segments as the switch names them; no segment is everyone who did something. */
-const SEGMENTS: Record<(typeof STATS_SEGMENTS)[number], string> = { engaged: 'Engaged', inactive: 'No activity', agents: 'Agents', all: 'All' };
+/** The segments as the switch names them: what a visitor did. */
+const SEGMENTS: Record<(typeof STATS_SEGMENTS)[number], string> = { engaged: 'Engaged', opened: 'Opened', fetched: 'Fetched', called: 'Called a tool', all: 'All' };
 const DAY_MS = 86_400_000;
 
 function StatsList({
@@ -87,7 +87,8 @@ function StatsList({
   link: Link,
 }: {
   title: string;
-  rows: [string, number][];
+  /** Each value with its count, or with how many engaged and how many came. */
+  rows: [string, number, number?][];
   label?: (v: string) => string;
   /** Where a row narrows the page to; a list of events, which no visit filter reaches, has none. */
   to?: (v: string) => string;
@@ -102,13 +103,13 @@ function StatsList({
         <p>{empty}</p>
       </section>
     ) : null;
-  const max = Math.max(...rows.map(([, n]) => n));
+  const max = Math.max(...rows.map(([, n, came = n]) => came));
   return (
     <section className="stats-list">
       <h2>{title}</h2>
       <ol>
-        {rows.map(([v, n]) => (
-          <li key={v} style={{ '--share': n / max } as CSSProperties}>
+        {rows.map(([v, n, came]) => (
+          <li key={v} style={{ '--share': (came ?? n) / max } as CSSProperties}>
             <span>
               {to ? (
                 <Link href={to(v)} prefetch={false}>
@@ -118,7 +119,7 @@ function StatsList({
                 label(v)
               )}
             </span>
-            <span className="stats-count">{count(n)}</span>
+            <span className="stats-count">{came === undefined ? count(n) : `${count(n)} of ${count(came)} engaged`}</span>
           </li>
         ))}
       </ol>
@@ -128,9 +129,9 @@ function StatsList({
 
 /**
  * A site's own analytics on one page: the headline figures against the window
- * before, for people, engaged people, visitors who did nothing, agents, or people and agents together, as the segment switch picks,
+ * before, for the visitors who engaged, opened a page, fetched one or called a tool, or for all of them, as the segment switch picks,
  * whichever of them is chosen per day, and every ranked list the
- * digest carries, each row a link that narrows the page to it, and what agents
+ * digest carries, those of where visitors came from saying how many engaged, each row a link that narrows the page to it, and what agents
  * reported through `send_feedback`. Lists with nothing in them are left out,
  * but for the searches, the failed calls and the feedback, which say they found none, so a quiet
  * window never reads as one not counted. The chart and the bars are `currentColor`
@@ -138,23 +139,27 @@ function StatsList({
  */
 export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, link: Link = Anchor }: StatsProps) {
   const today = Math.floor(Date.now() / DAY_MS);
-  // A narrowed page starts where its figures do: a segment's on the first day it was counted, any other's, and all, on the site's.
-  const segmented = !!filter.segment && filter.segment !== 'all';
+  const segment = filter.segment ?? 'engaged';
+  // A page starts where its figures do: on the first day its activity was counted, or, for opened and all, on the site's.
+  const segmented = segment !== 'opened' && segment !== 'all';
   const since = segmented ? d.engaged_from : d.counted_from;
   const counted = since ? Date.parse(since) / DAY_MS : today;
-  const narrowed = STATS_FILTERS.filter(k => filter[k]);
   // The segment shows as the switch beside the windows, so only the other narrowings are chips.
-  const chips = narrowed.filter(k => k !== 'segment');
+  const chips = STATS_FILTERS.filter(k => k !== 'segment' && filter[k]);
+  /** Whether the figures leave out `ViewDay`, whose days are older. */
+  const bounded = segmented || chips.length > 0;
   // A rolling window of n days touches n + 1 UTC dates, the first of them in
   // part. All time starts at the first day anything was counted, and a
-  // narrowed window at `since`.
+  // bounded window at `since`.
   const start = Number.isFinite(days) ? today - days : -Infinity;
-  const first = narrowed.length
+  const first = bounded
     ? Math.max(start, counted)
     : Number.isFinite(start) ? start : Math.min(today, ...d.by_day.map(r => Date.parse(r.date) / DAY_MS));
   const rows = <K extends string, M extends string>(list: Array<Record<K, string> & Record<M, number>>, k: K, m: M) =>
     list.map(r => [r[k], r[m]] as [string, number]);
   const at = (f: StatsFilter, n = days) => href(n, f);
+  const came = <K extends string>(list: Array<Record<K, string> & Record<'engaged' | 'opened', number>>, k: K) =>
+    list.map(r => [r[k], r.engaged, r.engaged + r.opened] as [string, number, number]);
   const to = (k: keyof StatsFilter) => (v: string) => at({ ...filter, [k]: v });
 
   // Each window or segment is another digest, so a link rather than a button, pinned with the chart's own controls.
@@ -168,16 +173,16 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
         ))}
       </div>
       <div role="group" aria-label="Segment">
-        {([undefined, ...STATS_SEGMENTS] as const).map(s => (
-          <Link key={s ?? ''} href={at({ ...filter, segment: s })} aria-current={s === filter.segment ? 'page' : undefined} prefetch={false}>
-            {s ? SEGMENTS[s] : 'People'}
+        {STATS_SEGMENTS.map(s => (
+          <Link key={s} href={at({ ...filter, segment: s === 'engaged' ? undefined : s })} aria-current={s === segment ? 'page' : undefined} prefetch={false}>
+            {SEGMENTS[s]} <span className="stats-count">{count(s === 'all' ? ACTIVITIES.reduce((n, k) => n + d[k], 0) : d[s])}</span>
           </Link>
         ))}
       </div>
     </>
   );
 
-  const late = narrowed.length > 0 && start < counted && since;
+  const late = bounded && start < counted && since;
 
   return (
     <div className="stats">
@@ -196,7 +201,7 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
           )}
           {late && (
             <p>
-              Narrowed figures start on {since}, the first day this {segmented ? 'segment was counted' : 'site counted its own visits'}.
+              These figures start on {since}, the first day this {segmented ? 'activity was counted' : 'site counted its own visits'}.
             </p>
           )}
         </div>
@@ -205,17 +210,17 @@ export function Stats({ digest: d, days, filter = {}, ranges = STATS_RANGES, lin
       <div className="stats-lists">
         <StatsList link={Link} title="Pages" rows={rows(d.top_pages, 'page', 'visitors')} to={to('page')} />
         <StatsList link={Link} title="Entry pages" rows={rows(d.entry_pages, 'page', 'visitors')} to={to('entry')} />
-        <StatsList link={Link} title="Sources" rows={rows(d.top_sources, 'source', 'visitors')} to={to('source')} />
+        <StatsList link={Link} title="Sources" rows={came(d.top_sources, 'source')} to={to('source')} />
         <StatsList
           link={Link}
           title="From X posts"
-          rows={rows(d.from_posts, 'page', 'visitors')}
+          rows={came(d.from_posts, 'page')}
           to={v => at({ ...filter, source: 'x', entry: v })}
         />
-        <StatsList link={Link} title="Sibling sites" rows={rows(d.sibling_referrals, 'source', 'visitors')} to={to('source')} />
-        <StatsList link={Link} title="Countries" rows={rows(d.countries, 'country', 'visitors')} label={country} to={to('country')} />
+        <StatsList link={Link} title="Sibling sites" rows={came(d.sibling_referrals, 'source')} to={to('source')} />
+        <StatsList link={Link} title="Countries" rows={came(d.countries, 'country')} label={country} to={to('country')} />
         <StatsList link={Link} title="Devices" rows={rows(d.devices, 'device', 'visitors')} to={to('device')} />
-        <StatsList link={Link} title="Agents" rows={rows(d.top_agents, 'agent', 'visitors')} />
+        <StatsList link={Link} title="User agents" rows={rows(d.top_agents, 'agent', 'visitors')} />
         <StatsList link={Link} title="Agent tool calls" rows={rows(d.agent_tool_calls, 'tool', 'events')} />
         <StatsList link={Link} title="Searches" rows={rows(d.searches, 'query', 'events')} empty="None in this window." />
         <StatsList link={Link} title="Agent searches" rows={rows(d.agent_searches, 'query', 'events')} empty="None in this window." />

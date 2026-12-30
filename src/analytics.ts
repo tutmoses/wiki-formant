@@ -358,15 +358,21 @@ export const MCP_SURFACE = 'mcp';
 /** What a stats page can be narrowed to: one value each, every one applied. */
 export const STATS_FILTERS = ['segment', 'page', 'entry', 'source', 'country', 'device'] as const;
 /**
- * Who `segment` narrows to. `engaged` is the visitors who engaged, with every
- * visit of theirs. `inactive` is the visitors no other segment counts, who did
- * nothing on any page they opened (`ACTIVE`): crawlers that run scripts, and
- * people gone before their browser could say so. `agents` is the agents, each one's day a visit and its
- * requests that visit's views, so a bounce is an agent that asked once. `all`
- * is people and agents together, each counted as its own segment counts it.
- * Any other value is no one.
+ * What a visitor did on a day, the most of it: each is in one of these.
+ * - `engaged`: gave a page input, or kept one visible fifteen seconds, and then left it (`DID`);
+ * - `opened`: opened a page in a browser and did no more than that;
+ * - `fetched`: asked for pages or files without opening them in one (`trackAiBot`);
+ * - `called`: called a tool on the site's MCP server.
  */
-export const STATS_SEGMENTS = ['engaged', 'inactive', 'agents', 'all'] as const;
+export const ACTIVITIES = ['engaged', 'opened', 'fetched', 'called'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+/**
+ * What `segment` takes: an activity, whose visitors the figures are then of, or
+ * `all` of them; without one it is `engaged`. A visitor that fetches or calls is
+ * counted by the day, each day a visit and its requests that visit's views, so
+ * a bounce is one that asked once. Any other value is no one.
+ */
+export const STATS_SEGMENTS = [...ACTIVITIES, 'all'] as const;
 export type StatsFilter = Partial<Record<(typeof STATS_FILTERS)[number], string | undefined>>;
 
 /** A count as a stats page prints it. Here, not in the `'use client'` figures, because
@@ -374,11 +380,18 @@ export type StatsFilter = Partial<Record<(typeof STATS_FILTERS)[number], string 
 export const count = (n: number) => n.toLocaleString('en');
 
 /**
- * A view its reader did something on: gave it input, or left it, which is what
- * sends its time. A visitor with no such view is counted only under the
- * `inactive` segment, whoever they say they are. Views from before any reported a time are counted as they stand.
+ * What one visitor's views show it did, as an aggregate over them. Nothing here
+ * says who it was. A browser on a computer says when its page is left, so an
+ * engagement that an hour later was followed by no leaving is a script's click,
+ * or a beacon lost, and stays `opened`. A phone can close a tab without a word,
+ * so its engagement stands, as does one from before any view reported a time.
  */
-const ACTIVE = 'engaged OR seconds IS NOT NULL OR "createdAt" < (SELECT at FROM timed)';
+const DID = `CASE WHEN bool_or(engaged) IS NOT TRUE THEN 'opened'
+  WHEN bool_and(device = 'computer') AND max(seconds) IS NULL AND min(at) >= (SELECT at FROM timed) AND max(at) < now() - interval '1 hour' THEN 'opened'
+  ELSE 'engaged' END`;
+
+/** Rows of browsers by what they did, for a list of where they came from. */
+const CAME = `count(DISTINCT visitor) FILTER (WHERE did = 'engaged') AS engaged, count(DISTINCT visitor) FILTER (WHERE did = 'opened') AS opened`;
 
 /** A visit's source: its first view's. */
 const VISIT_SOURCE = '(array_agg(source ORDER BY at, id))[1]';
@@ -396,14 +409,15 @@ const PROBES = ['measurement', 'probe', 'agent-index', 'registry', 'directory', 
 /** The query in the `SearchAction` template (`siteGraphLd`), which a crawler that opens the template as a link searches for. */
 const SEARCH_TEMPLATE = '{search_term_string}';
 
+/** The filters that narrow by a visit; `segment` picks its visitor. */
+type Narrowing = Exclude<keyof StatsFilter, 'segment'>;
+
 /**
- * Each filter as a test on one visit in the window suffixed `s`. A page,
+ * Each filter as a test on one visit. A page,
  * country or device is any of the visit's views; an entry page or a source is
- * its first. `(none)` is no source. A segment is its visitor's, not the
- * visit's: an engaged visitor's visits pass, the ones that bounced included.
+ * its first. `(none)` is no source.
  */
-const VISIT_TEST: Record<keyof StatsFilter, (value: string, s: string) => string> = {
-  segment: (v, s) => `(${v} IN ('all', 'inactive') OR ${v} = 'engaged' AND visitor IN (SELECT visitor FROM viewed${s} WHERE engaged))`,
+const VISIT_TEST: Record<Narrowing, (value: string) => string> = {
   page: v => `bool_or(path = ${v})`,
   entry: v => `(array_agg(path ORDER BY at, id))[1] = ${v}`,
   source: v => `coalesce(${sourceName(VISIT_SOURCE)}, '(none)') = ${v}`,
@@ -417,8 +431,7 @@ const VISIT_TEST: Record<keyof StatsFilter, (value: string, s: string) => string
  * the first, and no request of an agent's carries a source or a device, so no
  * agent passes a page, a source or a device.
  */
-const AGENT_TEST: Record<keyof StatsFilter, (value: string) => string> = {
-  segment: v => `${v} IN ('agents', 'all')`,
+const AGENT_TEST: Record<Narrowing, (value: string) => string> = {
   page: () => 'false',
   entry: v => `entry = ${v}`,
   source: () => 'false',
@@ -436,18 +449,18 @@ export interface DigestOptions {
   siblings?: string[];
   gaps?: Gap[];
   /**
-   * Narrows every figure to the visits that pass, and the events to their
-   * visitors; an agent passes as `AGENT_TEST` has it. Under the `agents`
-   * segment the visitors, page views, visits, bounces and entry pages are the agents'
-   * (`STATS_SEGMENTS`), and there are no `follow_clicks`; under `all` they are
-   * people's and agents' together; everywhere else they are people's. `ViewDay` keeps no
-   * visits, so a narrowed digest leaves it out and starts at `counted_from`,
-   * and has no `previous_visitors`.
+   * `segment` picks whose visits the figures, the days and the lists of pages and
+   * devices are of; the four activities are counted whichever it is, and it
+   * narrows no event. Every other filter narrows all of it to the visits that
+   * pass, and the events to their visitors; an agent passes as `AGENT_TEST` has
+   * it. `ViewDay` keeps no visits, so a digest narrowed by one of them leaves it out.
    */
   filter?: StatsFilter;
 }
 
 type Ranked<K extends string, M extends string> = Array<Record<K, string> & Record<M, number>>;
+/** A list of where browsers came from: how many of each `engaged` and how many only `opened`, whichever of the two is the segment, most of both first. */
+type Came<K extends string> = Ranked<K, 'engaged' | 'opened'>;
 
 /**
  * An agent's name: the roster's label `bot`, else what its user agent `ua`
@@ -457,41 +470,35 @@ const agentName = (bot: string, ua: string) =>
   `coalesce(${bot}, substring(${ua} from 'compatible; ?([^/;) ]+)'), nullif(split_part(split_part(${ua}, '/', 1), ' ', 1), ''), '(unknown)')`;
 
 /** One UTC day of the figures a digest totals; a visit falls on the day it began. */
-export interface DigestDay {
+export interface DigestDay extends Record<Activity, number> {
   date: string;
+  /** Visitors in the segment. */
   visitors: number;
-  /** Visitors who engaged with a page they viewed (`startBeacon`). */
-  engaged: number;
   pageviews: number;
   visits: number;
   /** Visits that bounced (`Digest.bounce_rate`); an archived day has none. */
   bounces: number;
-  agents: number;
   /** Clicks on links to the site's X handle; zero without a handle. */
   follow_clicks: number;
   /** Median time on page (`Digest.seconds`); null on a day no view reported one. */
   seconds: number | null;
 }
 
-export interface Digest {
-  /**
-   * Visitors who did something: gave a page input, or left one, which sends its
-   * time (`startBeacon`). A browser that only opens pages is counted only
-   * under the `inactive` segment, and so are its views.
-   */
+/**
+ * The four activities count the site's visitors by what they did, one per
+ * address and browser a day, the site's own agents left out: together they are
+ * everyone. `ViewDay` keeps no engagement, so its visitors are in `opened`, as
+ * is anyone from before the site first counted engagement.
+ */
+export interface Digest extends Record<Activity, number> {
+  /** The visitors in the segment: one of the four, or all of them. */
   visitors: number;
-  /**
-   * Visitors who engaged with a page they viewed: gave it input, or left it
-   * after fifteen seconds in a visible tab (`startBeacon`). `ViewDay` keeps no
-   * engagement, so an archived day adds nothing.
-   */
-  engaged: number;
   pageviews: number;
   /** Runs of one visitor's views with no gap over 30 minutes. */
   visits: number;
   /**
    * Percent of visits that bounced: saw one page and never engaged with it,
-   * the complement of `engaged`. Over the visits since the site first counted
+   * and so the more of `opened`. Over the visits since the site first counted
    * engagement, before which every one-page visit would be a bounce; null with none.
    */
   bounce_rate: number | null;
@@ -503,42 +510,30 @@ export interface Digest {
    */
   seconds: number | null;
   /**
-   * Agents, counted as visitors are: an AI crawler, an MCP client, or anything
-   * else reading the machine surface (`trackAiBot`), one per address and user
-   * agent a day, the site's own left out. They run no page script, so they are
-   * never among `visitors`, and the ranked lists count people alone.
-   */
-  agents: number;
-  /**
    * The headline figures over the same number of days before, narrowed alike.
-   * A figure is null where that window reaches back past `counted_from` and
-   * the archive cannot stand in for it: event figures always, all of them
-   * when filtered. People's are null too where it holds a view from before any
-   * reported its time, since those count crawlers.
+   * All are null where that window reaches back past `counted_from`. A browser's
+   * are null too where it holds a view from before any reported its time, since
+   * an engagement was not then held to a leaving.
    */
-  previous: Record<
-    'visitors' | 'engaged' | 'pageviews' | 'visits' | 'bounce_rate' | 'seconds' | 'agents' | 'follow_clicks',
-    number | null
-  >;
+  previous: Record<Activity | 'visitors' | 'pageviews' | 'visits' | 'bounce_rate' | 'seconds' | 'follow_clicks', number | null>;
   /** The first UTC day this site counted itself, before which only `ViewDay` speaks; null with no views. */
   counted_from: string | null;
   /**
    * The first UTC day, in this window or the one before, with a view marked
    * engaged, before which `engaged` and `bounce_rate` mean nothing; null with
-   * none. Under the `agents` segment, the first day with an agent; under
-   * `inactive`, the first with an inactive visitor.
+   * none. Under the `fetched` and `called` segments, the first day with a visit of theirs.
    */
   engaged_from: string | null;
   /** The first UTC day, in this window or the one before, with a view that reported its time; null with none. */
   timed_from: string | null;
   /** X's own hosts count as `x`. */
-  top_sources: Ranked<'source', 'visitors'>;
+  top_sources: Came<'source'>;
   top_pages: Ranked<'page', 'visitors'>;
   entry_pages: Ranked<'page', 'visitors'>;
   /** Entry pages of visits from links tagged `utm_source=x`. */
-  from_posts: Ranked<'page', 'visitors'>;
-  sibling_referrals: Ranked<'source', 'visitors'>;
-  countries: Ranked<'country', 'visitors'>;
+  from_posts: Came<'page'>;
+  sibling_referrals: Came<'source'>;
+  countries: Came<'country'>;
   devices: Ranked<'device', 'visitors'>;
   /** Every day in the window with anything in it, oldest first. */
   by_day: DigestDay[];
@@ -580,26 +575,30 @@ export async function digest(
   const $ = (v: unknown) => `$${values.push(v)}`;
   const list = (select: string, limit?: number, order = '2 DESC, 1') =>
     `(SELECT coalesce(json_agg(t), '[]') FROM (${select} ORDER BY ${order}${limit ? ` LIMIT ${limit}` : ''}) t)`;
+  const segment = filter.segment ?? 'engaged';
+  /** The segments no browser is in. */
+  const machines = segment === 'fetched' || segment === 'called';
+  /** The segments `ViewDay` adds to: it holds visitors who opened a page. */
+  const archive = segment === 'opened' || segment === 'all';
   /** A ranked list from the views, plus the same breakdown from `ViewDay`. */
   const merged = (label: string, column: string, live: string) =>
-    `SELECT k AS ${label}, sum(n) AS visitors FROM (${live} UNION ALL SELECT key, value::int FROM a, jsonb_each_text(a."${column}")) t(k, n) GROUP BY 1`;
+    `SELECT k AS ${label}, sum(n) AS visitors FROM (${live}${
+      archive ? ` UNION ALL SELECT key, value::int FROM a, jsonb_each_text(a."${column}")` : ''
+    }) t(k, n) GROUP BY 1`;
 
-  /** The inactive segment: its views are the ones every other leaves out. */
-  const inactive = filter.segment === 'inactive';
-  /** The agents segment: no person passes it. */
-  const agentsOnly = filter.segment === 'agents';
-  /** Segments that count agents: each agent's day joins `visits` as visit 0, and its visitor `visitors`. */
-  const withAgents = agentsOnly || filter.segment === 'all';
-  /** Clicks on links to the site's own X account, among `e`; an agent clicks none. */
+  /** A list of where browsers came from, from rows of `CAME`. */
+  const came = (label: string, from: string, limit: number) =>
+    list(`SELECT ${label}, sum(engaged) AS engaged, sum(opened) AS opened FROM ${from} GROUP BY 1`, limit, 'sum(engaged) + sum(opened) DESC, 1');
+  /** Clicks on links to the site's own X account, among `e`. */
   const follows =
-    handle && !agentsOnly && `name = 'Outbound Link: Click' AND props->>'url' ILIKE ANY(${$([`%x.com/${handle}%`, `%twitter.com/${handle}%`])}::text[])`;
-  /** Each filter given, its value a parameter that the test on visits and the one on agents share. */
-  const given = STATS_FILTERS.flatMap(k => (filter[k] ? [[k, $(filter[k])] as const] : []));
-  const tests = given.map(([k, v]) => (s: string) => VISIT_TEST[k](v, s));
+    handle && `name = 'Outbound Link: Click' AND props->>'url' ILIKE ANY(${$([`%x.com/${handle}%`, `%twitter.com/${handle}%`])}::text[])`;
+  /** Each filter given but the segment, its value a parameter that the test on visits and the one on agents share. */
+  const given = STATS_FILTERS.flatMap(k => (k !== 'segment' && filter[k] ? [[k, $(filter[k])] as const] : []));
+  const tests = given.map(([k, v]) => VISIT_TEST[k](v));
   const agentTests = given.map(([k, v]) => AGENT_TEST[k](v));
   const day = (at: string) => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
   /** The site's own agents, as a test on a user agent. */
-  // The studio's own tools are left out of `agents`, `top_agents`,
+  // The studio's own tools are left out of the activities, `top_agents`,
   // `agent_tool_calls`, the searches and the gaps, matched inside the user agent.
   const own = $(['%radix-studio%']);
   const probes = $(PROBES.map(a => `%${a}%`));
@@ -634,105 +633,115 @@ export async function digest(
   const searches = { event: SEARCH_GAPS.event, prop: SEARCH_GAPS.prop };
   const json = (select: string) => `(SELECT coalesce(json_agg(t), '[]') FROM ${select} t)`;
 
+  const picked = $(segment);
+
   /** A row's test for this window with `back` 0, for the one before it with 1. */
   const within = (back: 0 | 1) => {
     const ago = (k: number) => `now() - make_interval(days => ${k} * $2::int)`;
     return `"createdAt" >= ${ago(back + 1)}${back ? ` AND "createdAt" < ${ago(back)}` : ''}`;
   };
+  /** The same window over rows kept by the day, whose first day counts whole. */
+  const daysWithin = (back: 0 | 1) => {
+    const ago = (k: number) => `(now() AT TIME ZONE 'UTC' - make_interval(days => ${k} * $2::int))::date`;
+    return `day >= ${ago(back + 1)}${back ? ` AND day < ${ago(back)}` : ''}`;
+  };
   /**
-   * One window's views, visits, events and archived days as CTEs whose names
-   * end in `s`: this window with `back` 0, the one before it with 1.
+   * One window's views, visits and events as CTEs whose names end in `s`: this
+   * window with `back` 0, the one before it with 1. `runs` is every visit that
+   * passes the filters, with what its visitor did, and `visits` the segment's.
    */
   const chain = (s: string, back: 0 | 1) => {
-    const dayAgo = (k: number) => `(now() AT TIME ZONE 'UTC' - make_interval(days => ${k} * $2::int))::date`;
     const at = within(back);
-    /** The same window over rows kept by the day, whose first day counts whole. */
-    const days = `day >= ${dayAgo(back + 1)}${back ? ` AND day < ${dayAgo(back)}` : ''}`;
-    return `viewed${s} AS (
-      SELECT * FROM (
-        SELECT id, path, source, country, device, visitor, engaged, seconds, "createdAt" AS at, bool_or(${ACTIVE}) OVER (PARTITION BY visitor) AS active
-        FROM "View" WHERE "siteId" = $1 AND ${at}
-      ) seen WHERE active IS ${inactive ? 'NOT TRUE' : 'TRUE'}
+    return `seen${s} AS (
+      SELECT id, path, source, country, device, visitor, engaged, seconds, "createdAt" AS at FROM "View" WHERE "siteId" = $1 AND ${at}
+    ), viewed${s} AS (
+      SELECT * FROM seen${s} JOIN (SELECT visitor, ${DID} AS did FROM seen${s} GROUP BY 1) most USING (visitor)
     ), marked${s} AS (
       SELECT *, CASE WHEN at - lag(at) OVER (PARTITION BY visitor ORDER BY at, id) <= interval '30 minutes' THEN 0 ELSE 1 END AS starts FROM viewed${s}
     ), numbered${s} AS (
       SELECT *, sum(starts) OVER (PARTITION BY visitor ORDER BY at, id) AS visit FROM marked${s}
     ), ag${s} AS (
-      SELECT visitor, day, hits, entry, tools, ${agentName('bot', 'ua')} AS agent FROM "AgentDay"
-      WHERE "siteId" = $1 AND ${days} AND NOT ${ours('ua')}${agentTests.map(t => ` AND ${t}`).join('')}
-    ), visits${s} AS (
-      SELECT visitor, visit, min(at) AS at, count(*) AS views, count(*) = 1 AND NOT bool_or(engaged) AS bounced,
+      SELECT visitor, CASE WHEN tools = '{}' THEN 'fetched' ELSE 'called' END AS did, day, hits, entry, tools, ${agentName('bot', 'ua')} AS agent FROM "AgentDay"
+      WHERE "siteId" = $1 AND ${daysWithin(back)} AND NOT ${ours('ua')}${agentTests.map(t => ` AND ${t}`).join('')}
+    ), runs${s} AS (
+      SELECT visitor, did, visit, min(at) AS at, count(*) AS views, count(*) = 1 AND NOT (did = 'engaged' AND bool_or(engaged)) AS bounced,
         (array_agg(path ORDER BY at, id))[1] AS entry, ${VISIT_SOURCE} AS source
-      FROM numbered${s} GROUP BY visitor, visit
-      ${tests.length ? `HAVING ${tests.map(t => t(s)).join(' AND ')}` : ''}
-      ${withAgents ? `UNION ALL SELECT visitor, 0, day::timestamp AT TIME ZONE 'UTC', hits, hits = 1, entry, NULL FROM ag${s}` : ''}
+      FROM numbered${s} GROUP BY visitor, did, visit
+      ${tests.length ? `HAVING ${tests.join(' AND ')}` : ''}
+      UNION ALL SELECT visitor, did, 0, day::timestamp AT TIME ZONE 'UTC', hits, hits = 1, entry, NULL FROM ag${s}
+    ), visits${s} AS (
+      SELECT * FROM runs${s} WHERE ${picked} IN (did, 'all')
     ), v${s} AS (
-      SELECT n.id, n.path, n.source, n.country, n.device, n.visitor, n.engaged, n.seconds, n.at FROM numbered${s} n JOIN visits${s} USING (visitor, visit)
+      SELECT n.path, n.device, n.visitor, n.seconds, n.at FROM numbered${s} n JOIN visits${s} USING (visitor, did, visit)
     ), e${s} AS (
       SELECT name, props, visitor, "createdAt" AS at FROM "Event" WHERE "siteId" = $1 AND ${at}
-      ${tests.length ? `AND (visitor IN (SELECT visitor FROM v${s}) OR visitor IN (SELECT visitor FROM ag${s}))` : ''}
-    ), a${s} AS (
-      SELECT * FROM "ViewDay" WHERE "siteId" = $1 AND ${days}${tests.length ? ' AND false' : ''}
-    ), archived${s} AS (
-      SELECT coalesce(sum(visitors), 0) AS visitors, coalesce(sum(pageviews), 0) AS pageviews, coalesce(sum(visits), 0) AS visits FROM a${s}
+      ${tests.length ? `AND visitor IN (SELECT visitor FROM runs${s})` : ''}
     )`;
   };
   /**
-   * A figure that people's activity decides. The window before has it only where
-   * every view in it is from after activity was counted: earlier ones count a
-   * crawler as a visitor, and no one as inactive. An agent's figures have no part in it.
+   * A figure that what a browser did decides. The window before has it only
+   * where every view in it is from after leaving a page was reported.
    */
   const comparable = (s: string, figure: string) =>
-    !s || agentsOnly ? figure : `CASE WHEN NOT EXISTS (SELECT FROM "View" WHERE "siteId" = $1 AND ${within(1)} AND "createdAt" < (SELECT at FROM timed)) THEN ${figure} END`;
-  /** The views `engaged_from` starts at: the inactive segment's own, since none of them is engaged. */
-  const marked = inactive ? '' : ' WHERE engaged';
+    !s ? figure : `CASE WHEN NOT EXISTS (SELECT FROM "View" WHERE "siteId" = $1 AND ${within(1)} AND "createdAt" < (SELECT at FROM timed)) THEN ${figure} END`;
+  /** One of the segment's own figures, which no browser has a part in under `machines`. */
+  const ofSegment = (s: string, figure: string) => (machines ? figure : comparable(s, figure));
+  /** What `ViewDay` adds to a figure. The window before is null wherever it reaches one of its days. */
+  const archived = (s: string, column: string) => (s ? '' : ` + (SELECT coalesce(sum(${column}), 0) FROM a)`);
   const median = 'round(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds))';
+  /** The visitors of each activity among `runs`, as columns. */
+  const activities = ACTIVITIES.map(k => `count(DISTINCT visitor) FILTER (WHERE did = '${k}')`);
   /** One window's headline figures, as `json_build_object` arguments. */
-  const headline = (s: string) => `'visitors', ${comparable(s, `(SELECT count(DISTINCT visitor) FROM v${s}) + (SELECT visitors FROM archived${s})${
-        withAgents ? ` + (SELECT count(DISTINCT visitor) FROM ag${s})` : ''
-      }`)},
-      'engaged', ${comparable(s, `(SELECT count(DISTINCT visitor) FROM v${s} WHERE engaged)`)},
-      'pageviews', ${comparable(s, `(SELECT coalesce(sum(views), 0) FROM visits${s}) + (SELECT pageviews FROM archived${s})`)},
-      'visits', ${comparable(s, `(SELECT count(*) FROM visits${s}) + (SELECT visits FROM archived${s})`)},
-      'bounce_rate', ${comparable(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s}
+  const headline = (s: string) => `'visitors', ${ofSegment(s, `(SELECT count(DISTINCT (visitor, did)) FROM visits${s})${archive ? archived(s, 'visitors') : ''}`)},
+      ${ACTIVITIES.map((k, i) => {
+        const figure = `(SELECT ${activities[i]} FROM runs${s})${k === 'opened' ? archived(s, 'visitors') : ''}`;
+        return `'${k}', ${k === 'fetched' || k === 'called' ? figure : comparable(s, figure)}`;
+      }).join(', ')},
+      'pageviews', ${ofSegment(s, `(SELECT coalesce(sum(views), 0) FROM visits${s})${archive ? archived(s, 'pageviews') : ''}`)},
+      'visits', ${ofSegment(s, `(SELECT count(*) FROM visits${s})${archive ? archived(s, 'visits') : ''}`)},
+      'bounce_rate', ${ofSegment(s, `(SELECT round(100.0 * count(*) FILTER (WHERE bounced) / nullif(count(*), 0)) FROM visits${s}
         WHERE visit = 0 OR at >= (SELECT min("createdAt") FROM "View" WHERE "siteId" = $1 AND engaged))`)},
-      'seconds', ${comparable(s, `(SELECT ${median} FROM v${s})`)},
-      'agents', (SELECT count(DISTINCT visitor) FROM ag${s})`;
+      'seconds', ${ofSegment(s, `(SELECT ${median} FROM v${s})`)}`;
 
   const [row] = (await sql(
-    `WITH timed AS (SELECT min("createdAt") AS at FROM "View" WHERE seconds IS NOT NULL), ${chain('', 0)}, ${chain('_p', 1)}, src AS (
-      SELECT coalesce(${sourceName('source')}, '(none)') AS source, count(DISTINCT visitor) AS visitors FROM visits WHERE visit > 0 GROUP BY 1
-      UNION ALL SELECT ${sourceName('key')}, value::int FROM a, jsonb_each_text(a.sources)
+    `WITH timed AS (SELECT min("createdAt") AS at FROM "View" WHERE seconds IS NOT NULL), ${chain('', 0)}, ${chain('_p', 1)}, a AS (
+      SELECT * FROM "ViewDay" WHERE "siteId" = $1 AND ${daysWithin(0)}${tests.length ? ' AND false' : ''}
+    ), browsed AS (
+      SELECT * FROM runs WHERE ${machines ? 'false' : 'visit > 0'}
+    ), src AS (
+      SELECT coalesce(${sourceName('source')}, '(none)') AS source, ${CAME} FROM browsed GROUP BY 1
+      ${machines ? '' : `UNION ALL SELECT ${sourceName('key')}, 0, value::int FROM a, jsonb_each_text(a.sources)`}
+    ), land AS (
+      SELECT country, ${CAME} FROM numbered JOIN browsed USING (visitor, did, visit) WHERE country IS NOT NULL GROUP BY 1
+      ${machines ? '' : 'UNION ALL SELECT key, 0, value::int FROM a, jsonb_each_text(a.countries)'}
     )
     SELECT json_build_object(
       ${headline('')},
       'previous', json_build_object(${headline('_p')}, 'follow_clicks', ${follows ? `(SELECT count(*) FROM e_p WHERE ${follows})` : 'NULL'}),
       'counted_from', (SELECT ${day('min("createdAt")')} FROM "View" WHERE "siteId" = $1),
-      'engaged_from', ${
-        agentsOnly
-          ? `(SELECT to_char(min(day), 'YYYY-MM-DD') FROM (SELECT day FROM ag_p UNION ALL SELECT day FROM ag) t)`
-          : `(SELECT ${day('min(at)')} FROM (SELECT at FROM viewed_p${marked} UNION ALL SELECT at FROM viewed${marked}) t)`
-      },
+      'engaged_from', (SELECT ${day('min(at)')} FROM (${
+        machines ? 'SELECT at FROM visits_p UNION ALL SELECT at FROM visits' : 'SELECT at FROM viewed_p WHERE engaged UNION ALL SELECT at FROM viewed WHERE engaged'
+      }) t),
       'timed_from', (SELECT ${day('min(at)')} FROM (SELECT at FROM viewed_p WHERE seconds IS NOT NULL UNION ALL SELECT at FROM viewed WHERE seconds IS NOT NULL) t),
-      'top_sources', ${list('SELECT source, sum(visitors) AS visitors FROM src GROUP BY 1', 6)},
+      'top_sources', ${came('source', 'src', 6)},
       'top_pages', ${list(
         merged('page', 'pages', 'SELECT path, count(DISTINCT visitor) FROM v GROUP BY 1'),
         6,
       )},
       'entry_pages', ${list(merged('page', 'entryPages', 'SELECT entry, count(DISTINCT visitor) FROM visits WHERE entry IS NOT NULL GROUP BY 1'), 6)},
-      'from_posts', ${list(`SELECT entry AS page, count(DISTINCT visitor) AS visitors FROM visits WHERE source = 'x' GROUP BY 1`, 15)},
-      'sibling_referrals', ${list(`SELECT source, sum(visitors) AS visitors FROM src WHERE source = ANY(${$(siblings)}::text[]) GROUP BY 1`, 6)},
-      'countries', ${list(merged('country', 'countries', 'SELECT country, count(DISTINCT visitor) FROM v WHERE country IS NOT NULL GROUP BY 1'), 10)},
+      'from_posts', ${came('page', `(SELECT entry AS page, ${CAME} FROM browsed WHERE source = 'x' GROUP BY 1) t`, 15)},
+      'sibling_referrals', ${came('source', `src WHERE source = ANY(${$(siblings)}::text[])`, 6)},
+      'countries', ${came('country', 'land', 10)},
       'devices', ${list(merged('device', 'devices', 'SELECT device, count(DISTINCT visitor) FROM v GROUP BY 1'))},
       'by_day', ${list(
-        `SELECT date, sum(visitors) AS visitors, sum(engaged) AS engaged, sum(pageviews) AS pageviews, sum(visits) AS visits, sum(bounces) AS bounces,
-          sum(agents) AS agents, sum(follows) AS follow_clicks, sum(seconds) AS seconds FROM (
-          SELECT ${day('at')}, count(DISTINCT visitor), count(DISTINCT visitor) FILTER (WHERE engaged), count(*), 0, 0, 0, 0, ${median} FROM v GROUP BY 1
-          UNION ALL SELECT ${day('at')}, 0, 0, 0, count(*), count(*) FILTER (WHERE bounced), 0, 0, NULL FROM visits GROUP BY 1
-          UNION ALL SELECT to_char(day, 'YYYY-MM-DD'), ${withAgents ? 'count(DISTINCT visitor), 0, sum(hits)' : '0, 0, 0'}, 0, 0, count(DISTINCT visitor), 0, NULL FROM ag GROUP BY 1
-          ${follows ? `UNION ALL SELECT ${day('at')}, 0, 0, 0, 0, 0, 0, count(*), NULL FROM e WHERE ${follows} GROUP BY 1` : ''}
-          UNION ALL SELECT to_char(day, 'YYYY-MM-DD'), visitors, 0, pageviews, visits, 0, 0, 0, NULL FROM a
-        ) t(date, visitors, engaged, pageviews, visits, bounces, agents, follows, seconds) GROUP BY 1`,
+        `SELECT date, sum(visitors) AS visitors, ${ACTIVITIES.map(k => `sum(${k}) AS ${k}`).join(', ')}, sum(pageviews) AS pageviews, sum(visits) AS visits, sum(bounces) AS bounces,
+          sum(follows) AS follow_clicks, sum(seconds) AS seconds FROM (
+          SELECT ${day('at')}, count(DISTINCT (visitor, did)), 0, 0, 0, 0, sum(views), count(*), count(*) FILTER (WHERE bounced), 0, NULL::float8 FROM visits GROUP BY 1
+          UNION ALL SELECT ${day('at')}, 0, ${activities.join(', ')}, 0, 0, 0, 0, NULL FROM runs GROUP BY 1
+          UNION ALL SELECT ${day('at')}, 0, 0, 0, 0, 0, 0, 0, 0, 0, ${median} FROM v GROUP BY 1
+          ${follows ? `UNION ALL SELECT ${day('at')}, 0, 0, 0, 0, 0, 0, 0, 0, count(*), NULL FROM e WHERE ${follows} GROUP BY 1` : ''}
+          UNION ALL SELECT to_char(day, 'YYYY-MM-DD'), ${archive ? 'visitors, 0, visitors, 0, 0, pageviews, visits' : '0, 0, visitors, 0, 0, 0, 0'}, 0, 0, NULL FROM a
+        ) t(date, visitors, ${ACTIVITIES.join(', ')}, pageviews, visits, bounces, follows, seconds) GROUP BY 1`,
         undefined,
         '1',
       )},
@@ -762,19 +771,9 @@ export async function digest(
     ...values,
   )) as { digest: Digest }[];
   const d = row!.digest;
-  // Before the site counted itself only ViewDay speaks, and it holds no
-  // events and no visits a filter could pick out.
+  // Before the site counted itself only ViewDay speaks, and it does not say what a visitor did.
   const before = new Date(Date.now() - 2 * (values[1] as number) * 86_400_000).toISOString().slice(0, 10);
-  const p = d.previous;
-  const none = () => {
-    for (const k of Object.keys(p) as (keyof typeof p)[]) p[k] = null;
-  };
-  if (d.counted_from && before < d.counted_from) {
-    if (tests.length) none();
-    else p.agents = p.follow_clicks = p.engaged = p.bounce_rate = p.seconds = null;
-  }
-  // Engagement decides who is in the engaged segment, so a window before it was counted has no one to compare with.
-  if (filter.segment === 'engaged' && p.engaged === null) none();
+  if (d.counted_from && before < d.counted_from) for (const k of Object.keys(d.previous) as (keyof Digest['previous'])[]) d.previous[k] = null;
   return d;
 }
 

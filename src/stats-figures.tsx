@@ -54,8 +54,7 @@ interface Figure {
 }
 
 /**
- * The segment's visitors and what they did; the engaged are a segment of their
- * own, not a figure. The bounce rate is drawn from the day engagement was first
+ * The segment's visitors and what they did; how many did each thing is on the segment switch, never a figure here. The bounce rate is drawn from the day engagement was first
  * counted: before it is nothing, not days of no one engaging, and time on page
  * from the day it was first reported.
  */
@@ -91,7 +90,7 @@ const figuresOf = ({ previous: p, ...d }: Digest): Figure[] => [
 ];
 
 const DAY = 86_400;
-const EMPTY: DigestDay = { date: '', visitors: 0, engaged: 0, pageviews: 0, visits: 0, bounces: 0, agents: 0, follow_clicks: 0, seconds: null };
+const EMPTY: DigestDay = { date: '', visitors: 0, engaged: 0, opened: 0, fetched: 0, called: 0, pageviews: 0, visits: 0, bounces: 0, follow_clicks: 0, seconds: null };
 
 /**
  * The figures as `.stats-figures button[aria-pressed]`, each with its change
