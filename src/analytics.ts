@@ -390,6 +390,28 @@ const DID = `CASE WHEN bool_or(engaged) IS NOT TRUE THEN 'opened'
   WHEN bool_and(device = 'computer') AND max(seconds) IS NULL AND min(at) >= (SELECT at FROM timed) AND max(at) < now() - interval '1 hour' THEN 'opened'
   ELSE 'engaged' END`;
 
+/** When a view first reported its time, which `DID` reads. */
+const TIMED = `timed AS (SELECT min("createdAt") AS at FROM "View" WHERE seconds IS NOT NULL)`;
+
+/**
+ * How many visitors engaged with each site in the last `days` days, by site id,
+ * for `sites` or for every site that had any: `digest`'s `engaged` in one light
+ * query, for a host that ranks or bills its sites by it.
+ */
+export async function engagedVisitors(sql: Sql, { days, sites }: { days: number; sites?: string[] | undefined }): Promise<Map<string, number>> {
+  const rows = (await sql(
+    `WITH ${TIMED} SELECT site, count(*)::int AS visitors FROM (
+      SELECT site, ${DID} AS did FROM (
+        SELECT "siteId" AS site, visitor, engaged, seconds, device, "createdAt" AS at FROM "View"
+        WHERE "createdAt" >= now() - make_interval(days => $1::int)${sites ? ' AND "siteId" = ANY($2::text[])' : ''}
+      ) seen GROUP BY site, visitor
+    ) each WHERE did = 'engaged' GROUP BY 1`,
+    days,
+    ...(sites ? [sites] : []),
+  )) as { site: string; visitors: number }[];
+  return new Map(rows.map(r => [r.site, r.visitors]));
+}
+
 /** Rows of browsers by what they did, for a list of where they came from. */
 const CAME = `count(DISTINCT visitor) FILTER (WHERE did = 'engaged') AS engaged, count(DISTINCT visitor) FILTER (WHERE did = 'opened') AS opened`;
 
@@ -704,7 +726,7 @@ export async function digest(
       'seconds', ${ofSegment(s, `(SELECT ${median} FROM v${s})`)}`;
 
   const [row] = (await sql(
-    `WITH timed AS (SELECT min("createdAt") AS at FROM "View" WHERE seconds IS NOT NULL), ${chain('', 0)}, ${chain('_p', 1)}, a AS (
+    `WITH ${TIMED}, ${chain('', 0)}, ${chain('_p', 1)}, a AS (
       SELECT * FROM "ViewDay" WHERE "siteId" = $1 AND ${daysWithin(0)}${tests.length ? ' AND false' : ''}
     ), browsed AS (
       SELECT * FROM runs WHERE ${machines ? 'false' : 'visit > 0'}
