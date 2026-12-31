@@ -211,9 +211,10 @@ export interface QaPair {
 export function questionPairs(html: string): QaPair[] {
   // Plain text, not `stripHtml`, which keeps an href in parentheses for a model
   // following citations: a heading's permalink anchor would end it in "(#id)"
-  // rather than "?". The anchor itself goes, glyph and all.
+  // rather than "?". A permalink and a `#ref-n` citation mark go whole; any
+  // other link to a place on the page is words of the sentence it sits in.
   const plain = (s: string) =>
-    decodeEntities(s.replace(/<a\b[^>]*href="#[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '').replace(/<[^>]+>/g, ' '))
+    decodeEntities(s.replace(/<a\b(?=[^>]*(?:\bheading-anchor\b|href="#ref-\d))[^>]*>[\s\S]*?<\/a>/gi, '').replace(/<[^>]+>/g, ' '))
       .replace(/\s+/g, ' ')
       .trim();
   const pairs: QaPair[] = [];

@@ -666,6 +666,7 @@ const banner = freshnessBanner(page, Date.now(), { against: 'current sources and
 const queues = maintenanceQueues(pages, { href, required, nowMs, verify, listedIds });
 ```
 
+- `publishedDate(stored, createdAt)` is the day an author stored on a page, as `2026-08-02` or `2026/03/15`, else the day its row was made.
 - `freshnessBanner` is the `outdated` banner once a page goes unchecked for `maxAgeDays` (180), or null. `freshnessAge` is the days since a page was verified, or edited if never, and null when it carries neither, which `isStale` counts as stale.
 - `maintenanceQueues` returns the outdated, orphaned, unsourced and missing-facts queues, empty ones dropped. Pass every page but the home page and the back office. `MaintenanceQueues` draws them on a `noindex` page.
 

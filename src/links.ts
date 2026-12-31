@@ -1,14 +1,14 @@
 // links.ts — internal vs. external link normalisation for wiki content.
 //
 // The editor stores whatever href an author types. At render time a wiki has to
-// draw the line between *internal* links (relative paths, in-page anchors, and
-// absolute links back to its own host) and *external* ones: externals open in a
-// new tab with a safe rel, internals navigate in place, and CSS keys off the
-// same distinction to tint one and badge the other. It also wires `#ref-n`
-// citations to `id="cite-n"`.
+// draw the line between links to another *origin* and the rest (relative paths,
+// in-page anchors, absolute links back to its own host, `mailto:` and `tel:`):
+// the first open in a new tab with a safe rel, the rest open in place, and CSS
+// keys off the same distinction to tint one and badge the other. It also wires
+// `#ref-n` citations to `id="cite-n"`.
 //
-// An anchor with no visible text gets a synthesised label by default: that is
-// an accessibility fix, not a preference.
+// An anchor with nothing in it, no text and no picture, gets a synthesised label
+// by default: that is an accessibility fix, not a preference.
 
 
 import { getAttr, removeAttr, stripTags } from './html.js';
@@ -50,6 +50,12 @@ export interface NormaliseLinkOptions {
 
 const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
 
+/** An address on another origin, protocol-relative ones included. */
+const OFF_SITE = /^(?:https?:)?\/\//i;
+
+/** What fills an anchor without a word in it. */
+const PICTURE = /<(?:img|svg|picture|video)\b/i;
+
 function selfHostPattern(host: string): RegExp {
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`^https?://(?:www\\.)?${escaped}(/[^\\s"]*)?$`, 'i');
@@ -65,7 +71,6 @@ function normaliseAnchor(attrs: string, inner: string, opts: NormaliseLinkOption
   if (rawHref == null) return `<a${attrs}>${inner}</a>`;
 
   const href = self ? rawHref.replace(self, (_m, path: string) => path || '/') : rawHref;
-  const isInternal = href.startsWith('/') || href.startsWith('#');
 
   // Drop any author-supplied target/rel; both are re-derived from the link kind.
   let rest = removeAttr(removeAttr(removeAttr(attrs, 'href'), 'rel'), 'target');
@@ -79,12 +84,11 @@ function normaliseAnchor(attrs: string, inner: string, opts: NormaliseLinkOption
     }
   }
 
-  const safeInner =
-    stripTags(inner) ? inner : fallbackAnchorText(href);
+  const safeInner = stripTags(inner) || PICTURE.test(inner) ? inner : fallbackAnchorText(href);
 
-  return isInternal
-    ? `<a href="${href}"${rest}>${safeInner}</a>`
-    : `<a href="${href}"${rest} target="_blank" rel="noopener">${safeInner}</a>`;
+  return OFF_SITE.test(href)
+    ? `<a href="${href}"${rest} target="_blank" rel="noopener">${safeInner}</a>`
+    : `<a href="${href}"${rest}>${safeInner}</a>`;
 }
 
 /**

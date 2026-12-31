@@ -59,7 +59,7 @@ export interface FeedItem {
   url: string;
   description: string;
   date: Date;
-  /** Becomes an `<enclosure>`. */
+  /** A PNG. Becomes an `<enclosure>`. */
   image?: string;
   /** Becomes `content:encoded`. Full-text RSS is what lets a feed be mirrored. */
   html?: string;
@@ -75,7 +75,8 @@ function renderItem(item: FeedItem): string {
     `      <description>${escXml(item.description)}</description>`,
     ...(item.categories ?? []).map(c => `      <category>${escXml(c)}</category>`),
     `      <pubDate>${item.date.toUTCString()}</pubDate>`,
-    ...(item.image ? [`      <enclosure url="${escXml(item.image)}" type="image/png" />`] : []),
+    // RSS 2.0 requires a length, and 0 is the value for one that is not known, as a card drawn on request's is not.
+    ...(item.image ? [`      <enclosure url="${escXml(item.image)}" length="0" type="image/png" />`] : []),
     ...(item.html ? [`      <content:encoded>${cdata(item.html)}</content:encoded>`] : []),
     '    </item>',
   ].join('\n');

@@ -18,6 +18,16 @@ export interface FreshnessInput {
   updatedAt?: Date | string | null;
 }
 
+/**
+ * When a page was published: the day its author stored on it, as "2026-08-02"
+ * or "2026/03/15", else the day its row was made. A stored value that is no
+ * date falls back too.
+ */
+export function publishedDate(stored: string | null | undefined, createdAt: Date | string): Date {
+  const stated = new Date(stored?.replace(/\//g, '-') ?? '');
+  return Number.isNaN(stated.getTime()) ? new Date(createdAt) : stated;
+}
+
 /** @internal */
 export const DEFAULT_MAX_AGE_DAYS = 180;
 

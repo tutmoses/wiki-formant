@@ -115,6 +115,9 @@ const RSC_DISALLOW: readonly string[] = ['/*?_rsc=', '/*&_rsc='];
 /** The search engines that get the HTML site and none of its twins. @internal */
 const SEARCH_ENGINES: readonly string[] = ['Googlebot', 'Bingbot'];
 
+/** The same engines in a user agent, where Bing writes itself `bingbot`. */
+const SEARCH_ENGINE = new RegExp(SEARCH_ENGINES.join('|'), 'i');
+
 /**
  * Every group robots.txt needs: the wildcard, one per AI crawler, one per
  * search engine.
@@ -195,7 +198,7 @@ export function trackAiBot(
   const agent =
     bot !== null ||
     (!!ua &&
-      !SEARCH_ENGINES.some(s => ua.includes(s)) &&
+      !SEARCH_ENGINE.test(ua) &&
       (accepts(request, 'text/markdown') || (!BROWSER.test(ua) && AGENT_ONLY.test(new URL(request.url).pathname))));
   if (agent) {
     const props = { ...(bot ? { bot } : {}), ua: ua.slice(0, 80) };
