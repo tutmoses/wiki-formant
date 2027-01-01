@@ -31,8 +31,10 @@ import { Placeholder } from '@tiptap/extensions';
 import { useEditor } from '@tiptap/react';
 import { Editor as TiptapEditor, Node as TiptapNode, type AnyExtension, type Editor } from '@tiptap/core';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { caretAfterEmbed, isShortMapUrl, MAP_RESOLVING, settleMapEmbed, toMapEmbedUrl } from './maps.js';
 import { cx } from './html.js';
+import { REPORT_EDITS } from './react.js';
 
 /**
  * Re-exported so the COMMAND AUGMENTATIONS reach consumers.
@@ -708,6 +710,14 @@ export function useWikiEditor({
     onChangeRef.current = onChange;
   });
 
+  /** Report the edit that is waiting, if one is. */
+  const report = useCallback((editor: Editor) => {
+    if (!pendingRef.current) return;
+    clearTimeout(pendingRef.current);
+    pendingRef.current = null;
+    onChangeRef.current(editor.getHTML());
+  }, []);
+
   const extensions = useMemo(
     () => wikiEditorExtensions({ placeholder, nodes }),
     // `nodes` is built with `useMemo` by the consumer; rebuilding the array on
@@ -723,20 +733,11 @@ export function useWikiEditor({
     },
     onUpdate: ({ editor }) => {
       if (pendingRef.current) clearTimeout(pendingRef.current);
-      pendingRef.current = setTimeout(() => {
-        pendingRef.current = null;
-        onChangeRef.current(editor.getHTML());
-      }, 150);
+      pendingRef.current = setTimeout(() => report(editor), 150);
     },
     // Flush a pending edit on blur, so a quick Save — which blurs the editor
-    // before the click fires — never drops the final keystroke. A blur with no
-    // edit reports nothing.
-    onBlur: ({ editor }) => {
-      if (!pendingRef.current) return;
-      clearTimeout(pendingRef.current);
-      pendingRef.current = null;
-      onChangeRef.current(editor.getHTML());
-    },
+    // before the click fires — never drops the final keystroke.
+    onBlur: ({ editor }) => report(editor),
     immediatelyRender: false,
     // An app's own toolbar buttons read `editor.isActive` as they render.
     shouldRerenderOnTransaction: true,
@@ -750,6 +751,15 @@ export function useWikiEditor({
   useEffect(() => () => {
     if (pendingRef.current) clearTimeout(pendingRef.current);
   }, []);
+
+  // A save by shortcut blurs nothing, so it asks. Each editor renders its own
+  // report: the next one's `onChange` may be written over the same list.
+  useEffect(() => {
+    if (!editor) return;
+    const onReport = () => flushSync(() => report(editor));
+    window.addEventListener(REPORT_EDITS, onReport);
+    return () => window.removeEventListener(REPORT_EDITS, onReport);
+  }, [editor, report]);
 
   // Accept an outside change, but never while the author is typing into it.
   useEffect(() => {

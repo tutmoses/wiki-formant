@@ -1053,9 +1053,13 @@ export function useUnsavedChanges(dirty: boolean, message = 'Leave without savin
   return useCallback(() => !dirty || window.confirm(message), [dirty, message]);
 }
 
+/** Sent on `window` before a shortcut saves: a field that holds its edits back reports them, rendered, before it returns. */
+export const REPORT_EDITS = 'wiki-formant:report-edits';
+
 /**
  * ⌘S, or Ctrl+S, runs `save` in place of the browser saving the page as a
- * file. `save` is read when the key is pressed, so it may close over state.
+ * file. `save` is read when the key is pressed, so it may close over state,
+ * and after `REPORT_EDITS`, so that state holds the last keystroke.
  */
 export function useSaveShortcut(save: () => void): void {
   const latest = useRef(save);
@@ -1066,6 +1070,7 @@ export function useSaveShortcut(save: () => void): void {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
+        window.dispatchEvent(new Event(REPORT_EDITS));
         latest.current();
       }
     };
