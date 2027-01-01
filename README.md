@@ -646,7 +646,7 @@ const off = onTweetResize((h, source) => sizeTweetEmbed(el, h, source));
 
 ## Search
 
-`wiki-formant/search`: what a literal tier and a full-text tier must agree on: `proseSql`, `HEADLINE_OPTIONS`, `FTS_RANK_NORMALIZATION`, and `searchTsvDdl(table)`, the statements that drop and re-add the generated `search_tsv` column and its index in one transaction. `fullTextQuery` is a query as the full-text tier reads it, a hyphen or underscore inside a word a space; `correctQuery(query, vocabulary)` corrects a query's misspelt words against a site's own. When its first page is empty the store's `search` retries with the hyphens the query left out of words the wiki writes with one (`offchain` as `off-chain`), then with `correctQuery`, returning the query that found the rows as `corrected`.
+`wiki-formant/search`: what a literal tier and a full-text tier must agree on: `proseSql`, `HEADLINE_OPTIONS`, `FTS_RANK_NORMALIZATION`, and `searchTsvDdl(table)`, the statements that drop and re-add the generated `search_tsv` column and its index in one transaction. `fullTextQuery` is a query as the full-text tier reads it, a hyphen or underscore inside a word a space; `correctQuery(query, vocabulary)` corrects a query's misspelt words against a site's own. When nothing matches, the store's `search` retries with the hyphens the query left out of words the wiki writes with one (`offchain` as `off-chain`), then with `correctQuery`, returning the query that found the rows as `corrected`.
 
 ```ts
 const { column, index } = searchTsvDdl('"WikiPage"');

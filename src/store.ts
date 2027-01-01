@@ -376,15 +376,17 @@ export function wikiStore<B extends DiffBlock = DiffBlock>(o: WikiStoreOptions<B
   };
 
   /**
-   * {@link ranked}, and when its first page is empty, the same search with the
+   * {@link ranked}, and when nothing matches, the same search with the
    * hyphens it left out ({@link hyphenated}), then with each misspelled word
    * corrected against the titles' own words (`correctQuery`). A result found
    * either way carries `corrected`, the query that found it, so a page can say
-   * what it searched for instead.
+   * what it searched for instead. `total` counts every match whatever the
+   * page, so a page past a query's end is not a miss, and every page of a
+   * corrected query is answered.
    */
   const search = async (query: string, options: SearchOptions = {}): Promise<Awaited<ReturnType<typeof ranked>> & { corrected?: string }> => {
     const found = await ranked(query, options);
-    if (found.total || options.skip) return found;
+    if (found.total) return found;
     for (const correct of [hyphenated, async (q: string) => correctQuery(q, await titleWords(options.tagPath ?? null))]) {
       const corrected = await correct(query);
       const again = corrected ? await ranked(corrected, options) : null;
