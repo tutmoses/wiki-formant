@@ -548,7 +548,7 @@ export interface Digest extends Record<Activity, number> {
   engaged_from: string | null;
   /** The first UTC day, in this window or the one before, with a view that reported its time; null with none. */
   timed_from: string | null;
-  /** X's own hosts count as `x`. */
+  /** The top six, and `x` wherever it ranks, since `from_posts` breaks it down. X's own hosts count as `x`. */
   top_sources: Came<'source'>;
   top_pages: Ranked<'page', 'visitors'>;
   entry_pages: Ranked<'page', 'visitors'>;
@@ -745,7 +745,7 @@ export async function digest(
         machines ? 'SELECT at FROM visits_p UNION ALL SELECT at FROM visits' : 'SELECT at FROM viewed_p WHERE engaged UNION ALL SELECT at FROM viewed WHERE engaged'
       }) t),
       'timed_from', (SELECT ${day('min(at)')} FROM (SELECT at FROM viewed_p WHERE seconds IS NOT NULL UNION ALL SELECT at FROM viewed WHERE seconds IS NOT NULL) t),
-      'top_sources', ${came('source', 'src', 6)},
+      'top_sources', ${came('source', `src WHERE source = 'x' OR source IN (SELECT source FROM src GROUP BY 1 ORDER BY sum(engaged) + sum(opened) DESC, 1 LIMIT 6)`, 7)},
       'top_pages', ${list(
         merged('page', 'pages', 'SELECT path, count(DISTINCT visitor) FROM v GROUP BY 1'),
         6,
